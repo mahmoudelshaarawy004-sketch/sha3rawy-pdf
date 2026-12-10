@@ -1,1 +1,54 @@
-const CACHE='sha3rawy-study-v27';\nconst SHELL='./sha3rawy-4.0.html';\nconst PRECACHE=['./','./index.html',SHELL,'./sha3rawy.webmanifest','./sha3rawy-icon.png','./sha3rawy-icon-192.png','./sha3rawy-icon-512.png','./sha3rawy-icon-maskable-512.png','./sha3rawy-3-rc1.html','./file-guard.js'];\nself.addEventListener(install,e=>e.waitUntil(caches.open(CACHE).then(c=>Promise.allSettled(PRECACHE.map(u=>c.add(u)))).then(()=>self.skipWaiting())));\nself.addEventListener(activate,e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));\nself.addEventListener(fetch,e=>{\n  const u=new URL(e.request.url);\n  if(e.request.method!==GET||!(u.origin===self.location.origin||['cdn.jsdelivr.net','unpkg.com'].includes(u.hostname)))return;\n  e.respondWith(caches.open(CACHE).then(async c=>{\n    try{\n      const r=await fetch(e.request);\n      if(r.ok||r.type===opaque)await c.put(e.request,r.clone());\n      return r;\n    }catch(err){\n      const r=await c.match(e.request,{ignoreSearch:u.origin===self.location.origin});\n      if(r)return r;\n      if(e.request.mode===navigate){const s=await c.match(SHELL);if(s)return s}\n      throw err;\n    }\n  }));\n});
+const CACHE = 'sha3rawy-study-v28';
+const SHELL = './sha3rawy-4.0.html';
+const PRECACHE = [
+  './',
+  './index.html',
+  SHELL,
+  './sha3rawy.webmanifest',
+  './sha3rawy-icon.png',
+  './sha3rawy-icon-192.png',
+  './sha3rawy-icon-512.png',
+  './sha3rawy-icon-maskable-512.png',
+  './sha3rawy-3-rc1.html',
+  './file-guard.js',
+  './pptx-to-pdf.js'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.allSettled(PRECACHE.map(url => cache.add(url)));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET') return;
+  const sameOrigin = url.origin === self.location.origin;
+  if (!sameOrigin && !['cdn.jsdelivr.net', 'unpkg.com'].includes(url.hostname)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const response = await fetch(event.request);
+      if (response.ok || response.type === 'opaque') await cache.put(event.request, response.clone());
+      return response;
+    } catch (err) {
+      const hit = await cache.match(event.request, {ignoreSearch: sameOrigin});
+      if (hit) return hit;
+      if (event.request.mode === 'navigate') {
+        const shell = await cache.match(SHELL);
+        if (shell) return shell;
+      }
+      throw err;
+    }
+  })());
+});
