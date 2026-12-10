@@ -36,4 +36,11 @@
 
   new MutationObserver(updateExtraPreview).observe(document.documentElement, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden']});
   updateExtraPreview();
+
+  /* تحميل محوّل PowerPoint إلى PDF (ملف منفصل عشان يفضل صغير وآمن للتعديل) */
+  if (!document.querySelector('script[src$="pptx-to-pdf.js"]')) {
+    const loader = document.createElement('script');
+    loader.src = './pptx-to-pdf.js';
+    document.body.append(loader);
+  }
 })();
