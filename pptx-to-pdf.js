@@ -630,7 +630,7 @@
       const firstIndent = p.indent ? pt(p.indent) : 0;
       const availW = Math.max(24, maxW - indent);
       const lines = buildLines(ctx, p, availW, scale);
-      const bullet = p.bullet === undefined ? (p.lvl ? '•' : '') : p.bullet;
+      const bullet = p.bullet === undefined ? '' : p.bullet;
       lines.forEach((words, i) => {
         items.push({
           words, size, lh, indent, availW,
