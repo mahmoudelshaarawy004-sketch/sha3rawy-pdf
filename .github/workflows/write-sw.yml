@@ -1,0 +1,21 @@
+name: write-sw
+on:
+  push:
+    paths:
+      - '.github/workflows/write-sw.yml'
+permissions:
+  contents: write
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the service worker and remove this workflow
+        run: |
+          printf '%s' 'H4sIAAAAAAAC/6VUTW/bMAy951eol9oGam1tt0MXZMBQBOshwIp2RQ9FD6rMxFpkyZPkpEGb/z5Ksp2PNcOwnRTxkY98T3S4VtaRyy+XV2MyIokt2blhy1VuXVOs8sXZRTIc8JBzezWeTHwOfddnfaDvaekq2Sdd34w7rocB8bnJSTyFKuA5JvtIYGuhjo4u4aliSkzBumQPywU2oLWavQnkpxdnh8GPp38AK2bn7EnCwazz3PDTzeAITQWmzxpmCvrDdsG6ds+503ldTH108DgcDCzIKWVFMV6AchNhHSgwaSLQKSaRjoAHyOgzeUGScKFLJtydckKmKbMrxUmadQmERJM54yWgw8znxpulugaVBu+zYciN6LXRlbBAsd8tOCehSLs3ohWr08ZITx9I/Kg+kGU7FEGFnYv6Hm9CzdKArrPUp62zwzoZd2LBHPyz0Dms7L5OH0sPSUw9SvF9HPbH357QH0ejUdzxLIhukZaxAAkOfPAt4VwKnNbiyUT119Kn4Hi5rzuKCo4TBUtydzNJoxcGfja49NSb7zuIKdlDKnClLoKQ5Ov4e5IRA64xatjzWlbBNyNmQiE9ElHdXrAkTCk1Z07gVxSBrs/RVuHxMTl6SHihcIXRFrEwVAF+iyRpVD2fUa6r5JEKxWVTgPW7QkttnUKGbHuibnZba1XcC1f+7zI7s2qrurpIbjelwfJd19riqLMroHpOXl/7eupWNQSTEl0zLENrt2ahdeN2SU82pVxqBWnWt4kG9HgMr5EIJ8MHNSbbE1Fimx3puJ6/qTghL2KmtIFbYIaXn7Zeer2jENm6R/DM29DeMumilazYQsz8J7qZrN+nEqR8c7rw3913jg1Cdt893LqEdXu60uglQRdaX3a/pF9IFVFxiQYAAA==' | base64 -d | gunzip > sha3rawy-sw.js
+          git rm -q .github/workflows/write-sw.yml
+          git config user.name 'sha3rawy-bot'
+          git config user.email 'sha3rawy-bot@users.noreply.github.com'
+          git add sha3rawy-sw.js
+          git commit -m 'Bump the offline cache so browsers pick up the new converter'
+          git push
