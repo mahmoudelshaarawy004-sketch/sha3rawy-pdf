@@ -1,1 +1,21 @@
-{"name": "sha3rawy PDF", "short_name": "sha3rawy", "start_url": "./sha3rawy-2.html", "scope": "./", "display": "standalone", "background_color": "#eef2f8", "theme_color": "#315de7", "icons": [{"src": "sha3rawy-icon.png", "sizes": "512x512", "type": "image/png"}]}
+{
+  "id": "./",
+  "name": "sha3rawy PDF",
+  "short_name": "sha3rawy",
+  "description": "مساحة مذاكرة للطلاب: قراءة PDF، تحديد وترجمة، قاموس طبي وبيطري، ملاحظات ومراجعة.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./sha3rawy-4.0.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#eef2f8",
+  "theme_color": "#315de7",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "./sha3rawy-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./sha3rawy-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./sha3rawy-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
