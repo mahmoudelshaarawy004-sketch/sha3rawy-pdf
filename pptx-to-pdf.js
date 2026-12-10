@@ -318,7 +318,7 @@
         dt.items.add(pdf);
         input.files = dt.files;
         box.close();
-        done('تم تحويل ' + result.count + ' شريحة لـ PDF');
+        done('تم تحويل الملف لـ PDF وهو دلوقتي في مكتبتك');
         setTimeout(() => input.dispatchEvent(new Event('change', {bubbles: true})), 0);
       } catch (err) {
         box.close();
