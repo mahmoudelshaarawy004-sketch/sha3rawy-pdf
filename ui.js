@@ -7,7 +7,8 @@
     draw: 'قلم', highlight: 'تظليل', trxPage: 'ترجمة', bookmark: 'علامة',
     color: 'لون', undo: 'تراجع', erase21: 'ممحاة', redo21: 'إعادة', clear21: 'مسح', ocr: 'OCR',
     readerSearch: 'بحث', dictBtn: 'قاموس', tabsToggle: 'ملفات', readerText: 'نص',
-    focus: 'تكبير', poBtn: 'صفحات', sgBtn: 'توقيع', raBtn: 'استماع'
+    focus: 'تكبير', poBtn: 'صفحات', sgBtn: 'توقيع', raBtn: 'استماع',
+    cpBtn: 'تصغير', piBtn: 'صورة', mlBtn: 'ملاحظات', raStop: 'إيقاف', tools: 'أدوات'
   };
   const DOCK = ['draw', 'highlight', 'trxPage', 'bookmark'];
   const HEAD = ['readerSearch', 'dictBtn', 'tabsToggle'];
@@ -115,7 +116,11 @@
         if ($('uiSheet')) { restoreSheet(); $('uiSheet').remove(); sheetOpen = false; return; }
         const grid = sheet('head');
         const rest = $('uiHeadRest');
-        if (rest) [...rest.children].forEach(b => { grid.append(b); sheetMoved.push({node: b, host: rest}); });
+        if (rest) [...rest.children].forEach(b => {
+          if (b.tagName === 'BUTTON' && LABEL[b.id]) label(b, LABEL[b.id], b.id);
+          grid.append(b);
+          sheetMoved.push({node: b, host: rest});
+        });
         if (!grid.children.length) grid.textContent = 'مفيش أدوات زيادة';
       };
       hbox.append(more);
