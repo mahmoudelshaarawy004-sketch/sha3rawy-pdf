@@ -8,7 +8,8 @@
     color: 'لون', undo: 'تراجع', erase21: 'ممحاة', redo21: 'إعادة', clear21: 'مسح', ocr: 'OCR',
     readerSearch: 'بحث', dictBtn: 'قاموس', tabsToggle: 'ملفات', readerText: 'نص',
     focus: 'تكبير', poBtn: 'صفحات', sgBtn: 'توقيع', raBtn: 'استماع',
-    cpBtn: 'تصغير', piBtn: 'صورة', mlBtn: 'ملاحظات', raStop: 'إيقاف', tools: 'أدوات'
+    cpBtn: 'تصغير', piBtn: 'صورة', mlBtn: 'ملاحظات', raStop: 'إيقاف', tools: 'أدوات',
+    thumbBtn: 'شرائح'
   };
   const DOCK = ['draw', 'highlight', 'trxPage', 'bookmark'];
   const HEAD = ['readerSearch', 'dictBtn', 'tabsToggle'];
