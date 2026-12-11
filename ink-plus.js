@@ -28,8 +28,13 @@
   #ipBar .sw.on{box-shadow:0 0 0 3px var(--accent,#315de7)}
   #ipBar small{font:700 11.5px var(--font,system-ui);color:var(--muted,#66738d);text-align:center}
   #color{display:none !important}
-  .ipCv{position:absolute;inset-inline-end:-4px;bottom:-2px;width:20px;height:20px;border-radius:50%;border:0;
-    background:var(--accent,#315de7);color:#fff;font:800 10px/1 var(--font,system-ui);display:grid;place-items:center;padding:0}
+  .ipCv{position:absolute!important;inset:auto!important;top:-7px!important;inset-inline-end:-7px!important;
+    width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;max-width:24px!important;max-height:24px!important;
+    border-radius:50%!important;border:1.8px solid var(--accent,#315de7)!important;background:#fff!important;
+    display:grid!important;place-items:center!important;padding:0!important;z-index:9!important;
+    box-shadow:0 1px 4px rgba(16,24,40,.22)!important;line-height:0!important;overflow:visible!important}
+  .ipCv::before{content:'';width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7.5px solid var(--accent,#315de7)}
+  .ipCv::after{content:'';position:absolute;inset:-11px;border-radius:50%}
   #draw,#highlight{position:relative;overflow:visible}
   `;
   document.head.append(css);
@@ -66,7 +71,8 @@
     const cv = document.createElement('button');
     cv.type = 'button';
     cv.className = 'ipCv';
-    cv.textContent = '▾';
+    cv.textContent = '';
+    cv.setAttribute('aria-label','الألوان');
     cv.title = 'الألوان';
     cv.onclick = ev => {
       ev.preventDefault();
