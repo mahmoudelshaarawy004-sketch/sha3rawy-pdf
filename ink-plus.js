@@ -220,7 +220,7 @@
 
   function bind(c) {
     c.addEventListener('pointerdown', ev => {
-      (window.__ipDbg = window.__ipDbg || {down:0,move:0,up:0}).down++;
+      
       ptrs.add(ev.pointerId);
       if (ptrs.size > 1) {
         /* إصبعين = تنقّل بين الشرائح، مش رسم */
@@ -237,7 +237,7 @@
       paint();
     });
     c.addEventListener('pointermove', ev => {
-      (window.__ipDbg = window.__ipDbg || {down:0,move:0,up:0}).move++;
+      
       if (!mode) return;
       if (mode === 'erase' && ptrs.size === 1) { ev.preventDefault(); eraseAt(pt(ev)); return; }
       if (!drawing) return;
@@ -253,7 +253,7 @@
         paint();
       }
     };
-    c.addEventListener('pointerup', ev => { (window.__ipDbg = window.__ipDbg || {down:0,move:0,up:0}).up++; ptrs.delete(ev.pointerId); end(); if (ptrs.size === 0) c.style.pointerEvents = ''; });
+    c.addEventListener('pointerup', ev => {  ptrs.delete(ev.pointerId); end(); if (ptrs.size === 0) c.style.pointerEvents = ''; });
     c.addEventListener('pointercancel', ev => { ptrs.delete(ev.pointerId); end(); if (ptrs.size === 0) c.style.pointerEvents = ''; });
     window.addEventListener('pointerup', ev => { ptrs.delete(ev.pointerId); if (ptrs.size === 0) c.style.pointerEvents = ''; });
   }
@@ -319,7 +319,6 @@
     if (sig !== lastSig) { lastSig = sig; paint(); }
     c.classList.toggle('on', !!mode);
   };
-  window.__ipState = () => ({mode, fileId, hasHost: !!host(), cls: (document.querySelector('#inkX')||{}).className});
   setInterval(tick, 700);
   document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('#back,#next,#prev,#pagejump')) setTimeout(paint, 500); }, true);
   document.addEventListener('change', ev => { if (ev.target && ev.target.id === 'pagejump') setTimeout(paint, 500); }, true);
