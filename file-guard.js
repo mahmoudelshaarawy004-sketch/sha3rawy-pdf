@@ -48,6 +48,7 @@
     .then(() => load('library-search.js'))
     .then(() => load('marks-list.js'))
     .then(() => load('page-image.js'))
+    .then(() => load('find-all.js'))
     .then(() => load('continue-reading.js'))
     .then(() => load('folders.js'))
     .then(() => load('compress.js'))
