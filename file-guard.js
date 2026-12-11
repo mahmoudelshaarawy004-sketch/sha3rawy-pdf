@@ -58,6 +58,8 @@
     .then(() => load('install-app.js'))
     .then(() => load('page-edit.js'))
     .then(() => load('select-translate.js'))
+    .then(() => load('selection-bar.js'))
+    .then(() => load('page-scrubber.js'))
     .then(() => load('continue-reading.js'))
     .then(() => load('folders.js'))
     .then(() => load('compress.js'))
