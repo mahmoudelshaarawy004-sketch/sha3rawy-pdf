@@ -26,6 +26,9 @@
   #ipBar .row{display:flex;gap:9px;justify-content:center}
   #ipBar .sw{width:38px;height:38px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line,#e2e8f2);padding:0}
   #ipBar .sw.on{box-shadow:0 0 0 3px var(--accent,#315de7)}
+  #ipBar .sw.er{background:#f4f6fb;display:grid;place-items:center;box-shadow:none;border:1px solid var(--line,#e2e8f2)}
+  #ipBar .sw.er.on{box-shadow:0 0 0 3px var(--accent,#315de7)}
+  #ipBar .sw.er i{display:block;border-radius:50%;background:#334155}
   #ipBar small{font:700 11.5px var(--font,system-ui);color:var(--muted,#66738d);text-align:center}
   #color{display:none !important}
   .ipCv{position:absolute!important;inset:auto!important;top:1px!important;inset-inline-end:1px!important;
@@ -44,6 +47,24 @@
   document.body.append(bar);
 
   function openPalette(which, anchor) {
+    if (which === 'er') {
+      bar.innerHTML = '<small>حجم الممحاة</small><div class="row">' +
+        ERASE_SIZES.map(v => '<button class="sw er' + (v === eraseR ? ' on' : '') + '" data-r="' + v + '">' +
+          '<i style="width:' + (v * 1.6) + 'px;height:' + (v * 1.6) + 'px"></i></button>').join('') + '</div>';
+      bar.classList.add('on');
+      const rr = anchor.getBoundingClientRect();
+      const ww = bar.offsetWidth || Math.min(320, window.innerWidth - 16);
+      bar.style.left = Math.max(8, Math.min(window.innerWidth - ww - 8, rr.left + rr.width / 2 - ww / 2)) + 'px';
+      bar.style.top = Math.max(8, rr.top - bar.offsetHeight - 14) + 'px';
+      bar.onclick = ev => {
+        const b = ev.target.closest('[data-r]');
+        if (!b) return;
+        eraseR = Number(b.dataset.r);
+        bar.classList.remove('on');
+        setMode('erase');
+      };
+      return;
+    }
     const list = which === 'pen' ? PEN_COLORS : HL_COLORS;
     const cur = which === 'pen' ? penColor : hlColor;
     bar.innerHTML = '<small>' + (which === 'pen' ? 'لون القلم' : 'لون التظليل') + '</small><div class="row">' +
@@ -138,62 +159,106 @@
     return c;
   }
 
-  /* ---------- الرسم ---------- */
-  function paint() {
-    const c = ensureCanvas();
-    if (!c) return;
+  /* ---------- الرسم: طبقة أساس + قناع ممحاة + خط حالي (كله بـrAF) ---------- */
+  const base = document.createElement('canvas');
+  const maskC = document.createElement('canvas');
+  const live = document.createElement('canvas');
+  let raf = 0, swipe = null, hasMask = false, liveOn = false;
+  let eraseR = 22; /* نصف قطر الممحاة بالـCSS px */
+  const ERASE_SIZES = [12, 22, 34];
+
+  function syncLayers(c) {
+    for (const cv of [base, maskC, live]) {
+      if (cv.width !== c.width || cv.height !== c.height) { cv.width = c.width; cv.height = c.height; }
+    }
+  }
+  const Wpx = () => (canvas ? canvas.width : 900);
+  const Hpx = () => (canvas ? canvas.height : 1200);
+  function rPx() {
+    const r = canvas && canvas.getBoundingClientRect();
+    return r && r.width ? eraseR * (canvas.width / r.width) : eraseR;
+  }
+
+  function strokeOn(ctx, pts, w, color) {
+    if (!pts || !pts.length) return;
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    pts.forEach((p, i) => i ? ctx.lineTo(p[0] * Wpx(), p[1] * Hpx()) : ctx.moveTo(p[0] * Wpx(), p[1] * Hpx()));
+    if (pts.length === 1) ctx.lineTo(pts[0][0] * Wpx() + 0.1, pts[0][1] * Hpx());
+    ctx.stroke();
+  }
+
+  function buildBase() {
+    const b = base.getContext('2d');
+    b.clearRect(0, 0, base.width, base.height);
     const key = inkKey();
     const list = key ? read(key, []) : [];
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, c.width, c.height);
-    /* التظليل: كله في طبقة واحدة صلبة، فالتقاطع مايغمّقش */
     const byColor = new Map();
     for (const a of list) {
       if (a.mode !== 'highlight' || !a.points || !a.points.length) continue;
       if (!byColor.has(a.color)) byColor.set(a.color, []);
       byColor.get(a.color).push(a);
     }
+    /* التظليل: طبقة واحدة مسطّحة لكل لون، فالتقاطع والتكرار مايغمّقوش */
     for (const [color, strokes] of byColor) {
       const off = document.createElement('canvas');
-      off.width = c.width; off.height = c.height;
+      off.width = base.width; off.height = base.height;
       const o = off.getContext('2d');
-      o.strokeStyle = color; o.lineWidth = 15 * c.width / 600; o.lineCap = 'round'; o.lineJoin = 'round';
-      o.globalAlpha = 1;
-      for (const a of strokes) {
-        o.beginPath();
-        a.points.forEach((p, i) => i ? o.lineTo(p[0] * c.width, p[1] * c.height) : o.moveTo(p[0] * c.width, p[1] * c.height));
-        if (a.points.length === 1) o.lineTo(a.points[0][0] * c.width + 0.1, a.points[0][1] * c.height);
-        o.stroke();
-      }
-      ctx.save();
-      ctx.globalAlpha = 0.42;
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.drawImage(off, 0, 0);
-      ctx.restore();
+      for (const a of strokes) strokeOn(o, a.points, 15 * base.width / 600, color);
+      b.save();
+      b.globalAlpha = 0.42;
+      b.globalCompositeOperation = 'multiply';
+      b.drawImage(off, 0, 0);
+      b.restore();
     }
-    /* القلم: خط عادي */
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
     for (const a of list) {
       if (a.mode === 'highlight' || !a.points || !a.points.length) continue;
-      ctx.beginPath();
-      ctx.strokeStyle = a.color || '#142638';
-      ctx.lineWidth = 2 * c.width / 600;
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      a.points.forEach((p, i) => i ? ctx.lineTo(p[0] * c.width, p[1] * c.height) : ctx.moveTo(p[0] * c.width, p[1] * c.height));
-      if (a.points.length === 1) ctx.lineTo(a.points[0][0] * c.width + 0.1, a.points[0][1] * c.height);
-      ctx.stroke();
+      strokeOn(b, a.points, 2 * base.width / 600, a.color || '#142638');
     }
-    if (drawing) {
-      ctx.beginPath();
-      ctx.strokeStyle = drawing.color;
-      ctx.lineWidth = (drawing.mode === 'highlight' ? 15 : 2) * c.width / 600;
-      ctx.globalAlpha = drawing.mode === 'highlight' ? 0.42 : 1;
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      drawing.points.forEach((p, i) => i ? ctx.lineTo(p[0] * c.width, p[1] * c.height) : ctx.moveTo(p[0] * c.width, p[1] * c.height));
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+  }
+
+  function composite() {
+    raf = 0;
+    const c = canvas;
+    if (!c) return;
+    const x = c.getContext('2d');
+    x.clearRect(0, 0, c.width, c.height);
+    x.drawImage(base, 0, 0);
+    if (hasMask) { x.save(); x.globalCompositeOperation = 'destination-out'; x.drawImage(maskC, 0, 0); x.restore(); }
+    if (liveOn) {
+      x.save();
+      x.globalAlpha = drawing && drawing.mode === 'highlight' ? 0.42 : 1;
+      if (drawing && drawing.mode === 'highlight') x.globalCompositeOperation = 'multiply';
+      x.drawImage(live, 0, 0);
+      x.restore();
     }
+  }
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(composite); };
+  function clearMask() { maskC.getContext('2d').clearRect(0, 0, maskC.width, maskC.height); hasMask = false; }
+
+  function paint() {
+    const c = ensureCanvas();
+    if (!c) return;
+    syncLayers(c);
+    buildBase();
+    clearMask();
+    schedule();
+  }
+
+  /* مسافة نقطة عن مسار (إحداثيات بالنسبة للعرض، والمحور الرأسي مضروب في النسبة) */
+  const distSeg = (p, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = dx * dx + dy * dy;
+    let t = len ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
+  };
+  function nearPath(p, path, R) {
+    if (path.length === 1) return Math.hypot(p[0] - path[0][0], p[1] - path[0][1]) <= R;
+    for (let i = 1; i < path.length; i++) if (distSeg(p, path[i - 1], path[i]) <= R) return true;
+    return false;
   }
 
   const pt = e => {
@@ -201,66 +266,112 @@
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
 
-  /* الممحاة: بتشيل النقط اللي إيدك عدّت عليها بس وتقسّم الخط */
-  function eraseAt(p) {
+  function commitErase() {
     const key = inkKey();
-    if (!key) return;
-    const c = canvas, R = 16 * c.width / 600 / c.width; /* نسبة من العرض */
-    const rad = 20 / c.width;
+    if (!key || !swipe || !swipe.length) return;
+    const r = canvas.getBoundingClientRect();
+    const R = eraseR / Math.max(1, r.width);
     const list = read(key, []);
     const out = [];
     let changed = false;
     for (const a of list) {
       if (!a.points || !a.points.length) continue;
-      let seg = [];
-      for (const q of a.points) {
-        const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (d < rad) { changed = true; if (seg.length > 1) out.push({...a, points: seg}); seg = []; }
-        else seg.push(q);
+      const segs = [];
+      let cur = [];
+      for (const p of a.points) {
+        if (nearPath(p, swipe, R)) { changed = true; if (cur.length > 1) segs.push(cur); cur = []; }
+        else cur.push(p);
       }
-      if (seg.length > 1) out.push({...a, points: seg});
-      else if (seg.length === 1 && !changed) out.push(a);
+      if (cur.length > 1) segs.push(cur);
+      if (!segs.length) continue;
+      if (segs.length === 1 && segs[0].length === a.points.length) out.push(a);
+      else segs.forEach(sg => out.push(Object.assign({}, a, {points: sg})));
     }
-    if (changed) { write(key, out); paint(); }
+    if (changed) write(key, out);
+  }
+
+  function maskDot(p) {
+    const m = maskC.getContext('2d');
+    m.fillStyle = '#000';
+    m.beginPath();
+    m.arc(p[0] * Wpx(), p[1] * Hpx(), rPx(), 0, Math.PI * 2);
+    m.fill();
+    hasMask = true;
+  }
+  function maskSeg(a, b) {
+    const m = maskC.getContext('2d');
+    m.strokeStyle = '#000';
+    m.lineWidth = rPx() * 2;
+    m.lineCap = 'round'; m.lineJoin = 'round';
+    m.beginPath();
+    m.moveTo(a[0] * Wpx(), a[1] * Hpx());
+    m.lineTo(b[0] * Wpx(), b[1] * Hpx());
+    m.stroke();
+    hasMask = true;
   }
 
   function bind(c) {
+    const stop = () => { if (drawing) { drawing = null; liveOn = false; live.getContext('2d').clearRect(0, 0, live.width, live.height); schedule(); } swipe = null; };
     c.addEventListener('pointerdown', ev => {
-      
       ptrs.add(ev.pointerId);
-      if (ptrs.size > 1) {
-        /* إصبعين = تنقّل بين الشرائح، مش رسم */
-        drawing = null;
-        c.style.pointerEvents = 'none';
-        return;
-      }
+      if (ptrs.size > 1) { stop(); clearMask(); c.style.pointerEvents = 'none'; return; }
       if (!mode) return;
       ev.preventDefault();
       canvas = c;
-      if (mode === 'erase') { eraseAt(pt(ev)); c.setPointerCapture(ev.pointerId); return; }
+      syncLayers(c);
+      if (mode === 'erase') {
+        swipe = [pt(ev)];
+        maskDot(swipe[0]);
+        schedule();
+        try { c.setPointerCapture(ev.pointerId); } catch (e) {}
+        return;
+      }
       drawing = {mode: mode === 'pen' ? 'pen' : 'highlight', color: mode === 'pen' ? penColor : hlColor, points: [pt(ev)]};
-      c.setPointerCapture(ev.pointerId);
-      paint();
+      const l = live.getContext('2d');
+      l.clearRect(0, 0, live.width, live.height);
+      strokeOn(l, drawing.points, (drawing.mode === 'highlight' ? 15 : 2) * live.width / 600, drawing.color);
+      liveOn = true;
+      schedule();
+      try { c.setPointerCapture(ev.pointerId); } catch (e) {}
     });
     c.addEventListener('pointermove', ev => {
-      
       if (!mode) return;
-      if (mode === 'erase' && ptrs.size === 1) { ev.preventDefault(); eraseAt(pt(ev)); return; }
+      if (mode === 'erase' && swipe && ptrs.size === 1) {
+        ev.preventDefault();
+        const p = pt(ev), last = swipe[swipe.length - 1];
+        if (Math.hypot(p[0] - last[0], p[1] - last[1]) * Wpx() < 1.2) return;
+        swipe.push(p);
+        maskSeg(last, p);
+        schedule();
+        return;
+      }
       if (!drawing) return;
       ev.preventDefault();
-      drawing.points.push(pt(ev));
-      paint();
+      const p = pt(ev), last = drawing.points[drawing.points.length - 1];
+      drawing.points.push(p);
+      const l = live.getContext('2d');
+      l.strokeStyle = drawing.color;
+      l.lineWidth = (drawing.mode === 'highlight' ? 15 : 2) * live.width / 600;
+      l.lineCap = 'round'; l.lineJoin = 'round';
+      l.beginPath();
+      l.moveTo(last[0] * live.width, last[1] * live.height);
+      l.lineTo(p[0] * live.width, p[1] * live.height);
+      l.stroke();
+      schedule();
     });
-    const end = () => {
+    const finish = () => {
       if (drawing) {
         const key = inkKey();
-        if (key) write(key, [...read(key, []), drawing]);
-        drawing = null;
-        paint();
+        if (key && drawing.points.length) write(key, read(key, []).concat([drawing]));
+        drawing = null; liveOn = false;
+        live.getContext('2d').clearRect(0, 0, live.width, live.height);
+        buildBase();
+        schedule();
       }
+      if (swipe) { commitErase(); swipe = null; clearMask(); buildBase(); schedule(); }
     };
-    c.addEventListener('pointerup', ev => {  ptrs.delete(ev.pointerId); end(); if (ptrs.size === 0) c.style.pointerEvents = ''; });
-    c.addEventListener('pointercancel', ev => { ptrs.delete(ev.pointerId); end(); if (ptrs.size === 0) c.style.pointerEvents = ''; });
+    c.addEventListener('pointerup', ev => { ptrs.delete(ev.pointerId); finish(); if (ptrs.size === 0) c.style.pointerEvents = ''; });
+    c.addEventListener('pointercancel', ev => { ptrs.delete(ev.pointerId); finish(); if (ptrs.size === 0) c.style.pointerEvents = ''; });
     window.addEventListener('pointerup', ev => { ptrs.delete(ev.pointerId); if (ptrs.size === 0) c.style.pointerEvents = ''; });
   }
 
@@ -283,7 +394,7 @@
     const cv = t.closest('.ipCv');
     if (cv) {
       ev.preventDefault(); ev.stopPropagation();
-      openPalette(cv.closest('#draw') ? 'pen' : 'hl', cv);
+      openPalette(cv.closest('#draw') ? 'pen' : cv.closest('#erase21') ? 'er' : 'hl', cv);
       return;
     }
     if (t.closest('#draw')) { ev.preventDefault(); ev.stopPropagation(); setMode('pen'); return; }
@@ -295,6 +406,7 @@
   function wire() {
     addChevron('draw', 'pen');
     addChevron('highlight', 'hl');
+    addChevron('erase21', 'er');
     const d = $('draw'), h = $('highlight'), er = $('erase21'), un = $('undo');
     if (un && un.dataset.ip !== '3') {
       un.dataset.ip = '3';
