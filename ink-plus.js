@@ -31,13 +31,14 @@
   #ipBar .sw.er i{display:block;border-radius:50%;background:#334155}
   #ipBar small{font:700 11.5px var(--font,system-ui);color:var(--muted,#66738d);text-align:center}
   #color{display:none !important}
-  .ipCv{position:absolute!important;inset:auto!important;top:1px!important;inset-inline-end:1px!important;
-    width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;max-width:20px!important;max-height:20px!important;
-    border-radius:50%!important;border:1.8px solid var(--accent,#315de7)!important;background:#fff!important;
+  .ipCv{position:absolute!important;inset:auto!important;top:-31px!important;left:50%!important;
+    transform:translateX(-50%)!important;width:36px!important;height:22px!important;
+    min-width:36px!important;min-height:22px!important;max-width:36px!important;max-height:22px!important;
+    border-radius:999px!important;border:1.6px solid var(--accent,#315de7)!important;background:#fff!important;
     display:grid!important;place-items:center!important;padding:0!important;z-index:9!important;
-    box-shadow:0 1px 4px rgba(16,24,40,.22)!important;line-height:0!important;overflow:visible!important}
-  .ipCv::before{content:'';width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7.5px solid var(--accent,#315de7)}
-  .ipCv::after{content:'';position:absolute;inset:-12px;border-radius:50%}
+    box-shadow:0 2px 6px rgba(16,24,40,.20)!important;line-height:0!important;overflow:visible!important}
+  .ipCv::before{content:'';width:0;height:0;border-left:5.5px solid transparent;border-right:5.5px solid transparent;border-top:8px solid var(--accent,#315de7)}
+  .ipCv::after{content:'';position:absolute;inset:-8px -6px -4px -6px;border-radius:999px}
   #draw,#highlight{position:relative;overflow:visible}
   `;
   document.head.append(css);
