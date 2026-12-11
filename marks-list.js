@@ -314,6 +314,54 @@
     await sleep(700);
     return true;
   }
+
+  /* مشاركة علامات كل الملفات في نص واحد */
+  async function shareEverything(all) {
+    const say = t => { const s = $('status'); if (s) s.textContent = t; };
+    if (!all || !all.length) { say('مفيش علامات'); return; }
+    const byFile = new Map();
+    all.forEach(m => {
+      const k = m._file || 'ملف';
+      if (!byFile.has(k)) byFile.set(k, []);
+      byFile.get(k).push(m);
+    });
+    const lines = ['ملخص المذاكرة — كل العلامات والملاحظات', ''];
+    for (const [fname, list] of byFile) {
+      lines.push(fname.replace(/\.[^.]+$/, ''), '');
+      [...list].sort((a, b) => (a.page || 1) - (b.page || 1)).forEach(m => {
+        const kind = m.note && m.type === 'hl' ? 'ملاحظة' : (TYPE[m.type] || 'علامة');
+        lines.push('  صفحة ' + (m.page || 1) + ' · ' + kind + (m.text ? ' · «' + m.text + '»' : ''));
+        if (m.note) lines.push('    ملاحظة: ' + m.note);
+      });
+      lines.push('');
+    }
+    const text = lines.join('\n');
+    const fileName = 'ملخص-المذاكرة.txt';
+    try {
+      const file = new File([text], fileName, {type: 'text/plain'});
+      if (navigator.canShare && navigator.canShare({files: [file]})) {
+        await navigator.share({files: [file], title: fileName});
+        say('اتشارك الملخص');
+        return;
+      }
+    } catch (e) {}
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        say('اتنسخ الملخص — الصقه في أي مكان');
+        return;
+      }
+    } catch (e) {}
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], {type: 'text/plain;charset=utf-8'}));
+      a.download = fileName;
+      document.body.append(a);
+      a.click();
+      say('اتحفظ الملخص: ' + fileName);
+    } catch (e) { say('مش قادر أعمل الملخص'); }
+  }
+
   function studySection() {
     const panel = $('studyPanel');
     if (!panel) return;
@@ -335,10 +383,38 @@
       list.append(e);
       return;
     }
+    /* شريط فوق: مشاركة كل الملفات في نص واحد */
+    const bar = document.createElement('div');
+    bar.className = 'smBar';
+    const tot = groups.reduce((n, g) => n + g.list.length, 0);
+    const totTxt = document.createElement('span');
+    totTxt.textContent = tot + ' علامة في ' + groups.length + (groups.length === 1 ? ' ملف' : ' ملفات');
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'smShare';
+    allBtn.textContent = '⤴ مشاركة الكل';
+    allBtn.onclick = () => {
+      const all = [];
+      groups.forEach(g => all.push(...g.list.map(m => Object.assign({}, m, {_file: g.name}))));
+      shareEverything(all);
+    };
+    bar.append(totTxt, allBtn);
+    list.append(bar);
     groups.forEach(g => {
       const head = document.createElement('div');
       head.className = 'smFile';
-      head.textContent = g.name.replace(/\.[^.]+$/, '');
+      const nm = document.createElement('span');
+      nm.className = 'smFn';
+      nm.textContent = g.name.replace(/\.[^.]+$/, '');
+      const cnt = document.createElement('i');
+      cnt.textContent = g.list.length;
+      const sh = document.createElement('button');
+      sh.type = 'button';
+      sh.className = 'smShare';
+      sh.textContent = '⤴';
+      sh.title = 'شارك علامات الملف ده كنص';
+      sh.onclick = ev => { ev.stopPropagation(); shareAll(g.name, g.list); };
+      head.append(nm, cnt, sh);
       list.append(head);
       const sorted = [...g.list].sort((a, b) => (a.page || 1) - (b.page || 1));
       sorted.forEach(m => {
@@ -408,7 +484,12 @@
   #smSec{margin-top:16px;padding-top:12px;border-top:1px solid var(--line,#dbe3ea)}
   #smSec h2{font-size:13px;font-weight:750;color:var(--ink);margin:0 2px 8px;display:block}
   #smList{display:flex;flex-direction:column;gap:6px}
-  #smList .smFile{font-size:11.5px;font-weight:700;color:var(--muted);padding:8px 4px 2px}
+  #smList .smFile{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;color:var(--muted);padding:8px 4px 2px}
+  #smList .smFile .smFn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #smList .smFile i{font-style:normal;background:var(--bg,#eef1f7);border-radius:999px;padding:1px 7px;font-size:11px}
+  #smList .smShare{border:0;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);font-size:11.5px;font-weight:700;border-radius:999px;padding:4px 10px}
+  #smList .smBar{display:flex;align-items:center;gap:8px;padding:2px 2px 6px}
+  #smList .smBar span{flex:1;font-size:11.5px;font-weight:700;color:var(--muted)}
   #smList .smRow{display:flex;align-items:flex-start;gap:6px}
   #smList .smMain{flex:1;text-align:start;background:var(--surface,#fff);border:1px solid var(--line,#dbe3ea);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;gap:4px;color:var(--ink)}
   #smList .smTop{display:flex;align-items:center;gap:7px}
