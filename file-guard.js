@@ -33,5 +33,6 @@
     .then(() => load('pptx-slides.js'))
     .then(() => load('annotations.js'))
     .then(() => load('read-aloud.js'))
-    .then(() => load('page-organise.js'));
+    .then(() => load('page-organise.js'))
+    .then(() => load('sign.js'));
 })();
