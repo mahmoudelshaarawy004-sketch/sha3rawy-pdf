@@ -29,6 +29,8 @@
   #rvMean .rvLat{font-size:12.5px;color:var(--muted);margin-top:6px;direction:ltr}
   #rvCard button{border:0;border-radius:14px;padding:12px 18px;font-weight:750;font-size:14px;background:var(--accent,#315de7);color:#fff}
   #rvCard button.ghost{background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7)}
+  #rvMean .rvTr{border:0;border-radius:11px;padding:9px 14px;font:750 13px var(--font,system-ui);background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);margin-top:10px}
+  #rvMean .rvSrc{display:block;color:var(--muted,#66738d);font-size:11.5px;margin-top:8px}
   #rvGrade{display:none;gap:10px;width:100%}
   #rvGrade.on{display:flex}
   #rvGrade button{flex:1}
@@ -135,6 +137,34 @@
     $('rvShow').style.display = 'inline-block';
     $('rvGrade').classList.remove('on');
   }
+  /* الكلمات اللي مش في القاموس المحلي (DNA, PCR...) بنجيب معناها من ترجمة مجانية
+     مرة واحدة، وبنخزّنها عشان تيجي فوراً في المرات الجاية. */
+  const trCache = t => { try { return localStorage.getItem('tr:' + String(t).toLowerCase()) || ''; } catch (e) { return ''; } };
+  const trSave = (t, v) => { try { localStorage.setItem('tr:' + String(t).toLowerCase(), v); } catch (e) {} };
+  async function translate(term) {
+    const cached = trCache(term);
+    if (cached) return cached;
+    if (navigator.onLine === false) throw new Error('offline');
+    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=en&tl=ar&q=' + encodeURIComponent(term);
+    const r = await fetch(url, {cache: 'no-store'});
+    if (!r.ok) throw new Error('http');
+    const j = await r.json();
+    const out = (j && j[0] ? j[0].map(x => (x && x[0]) || '').join('') : '').trim();
+    if (!out) throw new Error('empty');
+    trSave(term, out);
+    return out;
+  }
+  function showTranslated(m, term, text) {
+    m.innerHTML = '';
+    const ar = document.createElement('div');
+    ar.className = 'rvAr';
+    ar.textContent = text;
+    const src = document.createElement('span');
+    src.className = 'rvSrc';
+    src.textContent = 'ترجمة تلقائية لـ «' + term + '» — القاموس المحلي مش فيه';
+    m.append(ar, src);
+    m.classList.add('on');
+  }
   async function reveal() {
     const t = queue[pos];
     if (!t) return;
@@ -145,7 +175,33 @@
     const txt = await meaning(t);
     const bad = !txt || /لا توجد مطابقة|غير موجود|مفيش|نتيجة في القاموس/.test(txt);
     if (bad) {
-      m.textContent = 'مش موجود في القاموس المحلي';
+      const cached = trCache(t);
+      if (cached) {
+        showTranslated(m, t, cached);
+      } else {
+        m.textContent = 'مش موجود في القاموس المحلي';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'rvTr';
+        b.textContent = 'ترجم الكلمة';
+        b.onclick = async () => {
+          b.disabled = true;
+          b.textContent = 'بيدوّر…';
+          try {
+            const txt = await translate(t);
+            showTranslated(m, t, txt);
+          } catch (e) {
+            b.disabled = false;
+            b.textContent = 'ترجم الكلمة';
+            const note = document.createElement('span');
+            note.className = 'rvSrc';
+            note.textContent = e.message === 'offline' ? 'محتاج نت عشان يترجم' : 'الترجمة مش بترد دلوقتي، جرّب تاني';
+            m.append(note);
+          }
+        };
+        m.append(b);
+        m.classList.add('on');
+      }
     } else {
       const row = cache[t + '|row'];
       if (row) {
