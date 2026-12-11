@@ -486,7 +486,31 @@
           if (ok && im && im.shareMark) im.shareMark(m);
           else if (s) s.textContent = 'مش لاقي الملف في المكتبة';
         };
-        row.append(main, pic);
+        const cp = document.createElement('button');
+        cp.type = 'button';
+        cp.className = 'smPic smCopy';
+        cp.textContent = '⧉';
+        cp.title = 'انسخ العلامة';
+        cp.onclick = async ev => {
+          ev.stopPropagation();
+          const st = $('status');
+          const kind = m.note && m.type === 'hl' ? 'ملاحظة' : (TYPE[m.type] || 'علامة');
+          let line = 'صفحة ' + (m.page || 1) + ' · ' + kind + (m.text ? ' · «' + m.text + '»' : '');
+          if (m.note) line += '\nملاحظة: ' + m.note;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(line); if (st) st.textContent = 'اتنسخت العلامة'; return; }
+          } catch (e) {}
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = line;
+            document.body.append(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            if (st) st.textContent = 'اتنسخت العلامة';
+          } catch (e) { if (st) st.textContent = 'مش قادر أنسخ'; }
+        };
+        row.append(main, pic, cp);
         list.append(row);
         rowsIdx.push({row, hay: normText((m.text || '') + ' ' + (m.note || '') + ' صفحة ' + (m.page || 1) + ' ' + (m.type || '') + ' ' + (m.note ? 'ملاحظة' : '')), head: head});
       });
@@ -552,6 +576,7 @@
   #smList .smTop b{font-size:11.5px;font-weight:750;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);border-radius:999px;padding:2px 8px}
   #smList .smTop i{font-style:normal;font-size:11px;font-weight:700;color:var(--muted)}
   #smList .smSn{font-size:12px;color:var(--muted);line-height:1.5;max-height:2.9em;overflow:hidden}
+  #smList .smCopy{font-size:14px;padding:0 9px}
   #smList .smPic{border:0;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);font-size:11.5px;font-weight:700;border-radius:11px;padding:0 11px;height:34px;flex-shrink:0}
   #smList .smSearch{width:100%;border:1px solid var(--line,#dbe3ea);background:var(--surface,#fff);color:var(--ink);border-radius:11px;padding:9px 11px;font:inherit;font-size:12.5px;margin-bottom:2px}
   #smList .smNoHit{font-size:12px;color:var(--muted);text-align:center;padding:14px 6px}
