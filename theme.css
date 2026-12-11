@@ -44,7 +44,7 @@ body{
 }
 
 /* ---------- الهيدر: بار تطبيق حقيقي ---------- */
-header{
+body>header{
   display:grid;grid-template-columns:1fr auto auto auto;
   align-items:center;gap:6px;
   height:auto;min-height:64px;padding:8px 12px;
@@ -53,17 +53,21 @@ header{
   -webkit-backdrop-filter:saturate(1.4) blur(14px);
   border-bottom:1px solid var(--line);
 }
-#uiAppBar{display:flex;align-items:center;gap:10px;min-width:0}
+body>header>#uiAppBar{display:flex;align-items:center;gap:10px;min-width:0}
 #uiAppBar strong{font-size:18px;font-weight:800;letter-spacing:-0.03em;line-height:1.1;color:var(--ink)}
 #uiAppBar small{display:block;font-size:11px;color:var(--muted);font-weight:600;margin-top:1px}
 #uiAppBar svg{width:34px;height:34px;border-radius:11px;box-shadow:var(--shadow-sm);flex-shrink:0}
-header>span{display:none}
-header button{
+body>header>span{display:none}
+
+/* التطبيق بيخفي span الهيدر بتاعه؛ ده كان بيخفي كمان عناوين بانلات الأدوات */
+#ppPanel header span,#poPanel header span,#sgPanel header span{display:block}
+
+body>header button{
   width:38px;height:38px;border-radius:12px;
   background:var(--soft,var(--accent-soft));border:0;color:var(--ink);
   font-weight:700;font-size:13px;
 }
-header button:hover{background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+body>header button:hover{background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
 #language{width:auto;padding:0 12px;border-radius:12px}
 
 /* ---------- الأزرار: شكل موحّد، من غير ما نلمس مقاساتها ---------- */
@@ -78,8 +82,8 @@ button.primary,label.btn.primary,.primary{
   box-shadow:var(--shadow-sm);
 }
 button:hover,label.btn:hover{background:var(--accent-soft)}
-header button,header label.btn{border-radius:11px}
-header button:hover,header label.btn:hover{background:var(--accent-soft);color:var(--accent)}
+body>header button,body>header label.btn{border-radius:11px}
+body>header button:hover,body>header label.btn:hover{background:var(--accent-soft);color:var(--accent)}
 
 /* ---------- المكتبة ---------- */
 #home{padding-bottom:96px}
