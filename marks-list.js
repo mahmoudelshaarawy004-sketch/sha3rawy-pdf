@@ -22,6 +22,7 @@
   .mlItem .mlSn{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.5;max-height:3.4em;overflow:hidden}
   .mlItem .mlNote{font-size:12.5px;margin-top:5px;padding:6px 8px;border-radius:9px;background:var(--accent-soft,#eef1f7);color:var(--ink)}
   .mlItem .mlDel{border:0;background:transparent;color:var(--muted);font-size:15px;padding:2px 4px}
+  .mlItem .mlPic{border:0;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);font-size:12.5px;font-weight:700;border-radius:9px;padding:4px 8px;line-height:1}
   #mlEmpty{border:1px dashed var(--line,#c9d4de);border-radius:16px;padding:26px;text-align:center;color:var(--muted);font-size:13px;line-height:1.6}
   `;
   document.head.append(css);
@@ -82,8 +83,21 @@
     pg.textContent = 'صفحة ' + (m.page || 1);
     top.append(type, pg);
     row.onclick = ev => {
-      if (ev.target.closest('.mlDel')) return;
+      if (ev.target.closest('.mlDel, .mlPic')) return;
       goTo(m);
+    };
+    /* صورة للجزء المعلّم — تطلع بالعلامة مرسومة عليها */
+    const pic = document.createElement('button');
+    pic.type = 'button';
+    pic.className = 'mlPic';
+    pic.textContent = 'صورة';
+    pic.title = 'صوّر الجزء المعلّم للمشاركة';
+    pic.onclick = ev => {
+      ev.stopPropagation();
+      const im = window.__sha3rawyImage;
+      const s = $('status');
+      if (im && im.shareMark) { if (s) s.textContent = 'بجهّز الصورة…'; im.shareMark(m); }
+      else if (s) s.textContent = 'حفظ الصور لسه بيحمّل';
     };
     const del = document.createElement('button');
     del.type = 'button';
@@ -103,7 +117,7 @@
     };
     const topRow = document.createElement('div');
     topRow.style.cssText = 'display:flex;align-items:center;gap:6px';
-    topRow.append(top, del);
+    topRow.append(top, pic, del);
     row.replaceChildren(topRow);
     if (m.text) {
       const sn = document.createElement('div');
