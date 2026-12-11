@@ -43,15 +43,18 @@
   const rev = s => [...s].reverse().join('');
   /* النص العربي المستخرج ناقص/مختلف شوية، فبنقارن كمان من غير أل التعريف وحروف المد */
   const reduce = s => flat(s).replace(/^(ال)+/, '').replace(/[اويى]/g, '');
-  const matchFlat = (pageText, qFlat) => {
+  const matchExact = (pageText, qFlat) => {
     if (!qFlat) return false;
     const f = flat(pageText);
-    if (f.includes(qFlat) || rev(f).includes(qFlat) || f.includes(rev(qFlat))) return true;
+    return f.includes(qFlat) || rev(f).includes(qFlat) || f.includes(rev(qFlat));
+  };
+  const matchFuzzy = (pageText, qFlat) => {
     const qr = reduce(qFlat);
     if (qr.length < 3) return false;
     const fr = reduce(pageText);
     return fr.includes(qr) || rev(fr).includes(qr);
   };
+  const matchFlat = (pageText, qFlat) => matchExact(pageText, qFlat) || matchFuzzy(pageText, qFlat);
 
   function db() {
     return new Promise((res, rej) => {
@@ -158,7 +161,8 @@
         const n = norm(txt);
         if (!n) return;
         if (n.includes(needle)) { hits.push({name: f.name, page: i + 1, snippet: txt, score: 10}); return; }
-        if (matchFlat(txt, qFlat)) { hits.push({name: f.name, page: i + 1, snippet: txt, score: 9}); return; }
+        if (matchExact(txt, qFlat)) { hits.push({name: f.name, page: i + 1, snippet: txt, score: 9}); return; }
+        if (matchFuzzy(txt, qFlat)) { hits.push({name: f.name, page: i + 1, snippet: txt, score: 5}); return; }
         if (words.length > 1 && words.every(w => n.includes(w))) hits.push({name: f.name, page: i + 1, snippet: txt, score: 6});
       });
       if (hits.length > limit * 4) break;
@@ -300,7 +304,8 @@
       const pages = await pagesOf(name);
       if (!pages || !pages.length) { say('مفيش نتايج في الملف ده'); return; }
       const qFlat = flat(q);
-      const i = pages.findIndex(t => matchFlat(t, qFlat));
+      const exact = pages.findIndex(t => matchExact(t, qFlat));
+      const i = exact >= 0 ? exact : pages.findIndex(t => matchFuzzy(t, qFlat));
       if (i < 0) { say('مفيش نتايج في الملف ده'); return; }
       const j = $('pagejump');
       if (j) { j.value = String(i + 1); j.dispatchEvent(new Event('change', {bubbles: true})); }
@@ -349,5 +354,5 @@
   mount();
   arabicFind();
   if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', () => { mount(); arabicFind(); });
-  window.__sha3rawyLibrarySearch = { build, search, panel, flat, rev, matchFlat, pagesOf };
+  window.__sha3rawyLibrarySearch = { build, search, panel, flat, rev, matchExact, matchFuzzy, matchFlat, pagesOf };
 })();
