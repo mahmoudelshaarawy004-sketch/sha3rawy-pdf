@@ -307,6 +307,13 @@
       lastAt = Date.now();
       sel.removeAllRanges();
       sel.addRange(nr);
+      /* تغيير التحديد بيخفي شريط الأدوات، فبنطلب منه يظهر تاني على التحديد الجديد */
+      setTimeout(() => {
+        try {
+          const a = window.__sha3rawyAnnotations;
+          if (a && a.maybeShowBar) a.maybeShowBar();
+        } catch (e) {}
+      }, 450);
     };
     document.addEventListener('selectionchange', () => {
       clearTimeout(timer);
