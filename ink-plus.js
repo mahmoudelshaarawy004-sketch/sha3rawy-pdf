@@ -31,14 +31,13 @@
   #ipBar .sw.er i{display:block;border-radius:50%;background:#334155}
   #ipBar small{font:700 11.5px var(--font,system-ui);color:var(--muted,#66738d);text-align:center}
   #color{display:none !important}
-  .ipCv{position:absolute!important;inset:auto!important;top:-31px!important;left:50%!important;
-    transform:translateX(-50%)!important;width:36px!important;height:22px!important;
-    min-width:36px!important;min-height:22px!important;max-width:36px!important;max-height:22px!important;
-    border-radius:999px!important;border:1.6px solid var(--accent,#315de7)!important;background:#fff!important;
-    display:grid!important;place-items:center!important;padding:0!important;z-index:9!important;
-    box-shadow:0 2px 6px rgba(16,24,40,.20)!important;line-height:0!important;overflow:visible!important}
-  .ipCv::before{content:'';width:0;height:0;border-left:5.5px solid transparent;border-right:5.5px solid transparent;border-top:8px solid var(--accent,#315de7)}
-  .ipCv::after{content:'';position:absolute;inset:-8px -6px -4px -6px;border-radius:999px}
+  .ipCv{position:static!important;flex:0 0 auto;width:26px!important;height:52px!important;
+    border-radius:12px!important;border:1px solid var(--line,#e2e8f2)!important;background:var(--bg,#f4f6fb)!important;
+    display:grid!important;place-items:center!important;padding:0!important;margin-inline-start:5px!important;
+    box-shadow:none!important;line-height:0!important}
+  .ipCv::before{content:'';width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid var(--accent,#315de7)}
+  .ipCv.on{background:#fff!important;border-color:var(--accent,#315de7)!important}
+  #draw,#highlight{position:relative;overflow:visible}
   #draw,#highlight{position:relative;overflow:visible}
   `;
   document.head.append(css);
@@ -101,7 +100,8 @@
       ev.stopPropagation();
       openPalette(which, cv);
     };
-    btn.append(cv);
+    if (btn.parentElement) btn.parentElement.insertBefore(cv, btn.nextSibling);
+    else btn.append(cv);
   }
 
   /* ---------- هوية الملف (نفس مفتاح التطبيق ink:<id>:<page>) ---------- */
