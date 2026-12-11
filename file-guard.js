@@ -43,5 +43,6 @@
     .then(() => load('read-aloud.js'))
     .then(() => load('page-organise.js'))
     .then(() => load('sign.js'))
-    .then(() => load('ui.js'));
+    .then(() => load('ui.js'))
+    .then(() => load('photo-to-pdf.js'));
 })();
