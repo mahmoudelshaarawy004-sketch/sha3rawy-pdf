@@ -96,11 +96,25 @@
     close();
     const name = (($('title') && $('title').textContent) || '').trim();
     const list = await all();
-    const rec = list.find(f => f.name === name);
+    let rec = list.find(f => f.name === name);
     if (!rec) { say('افتح الملف الأول'); return; }
-    const before = (rec.data.byteLength || rec.data.length || 0);
-    say('بجهّز التصغير…');
     try {
+      /* عرض الشرائح: نحوله PDF الأول، وبعدين نضغط الناتج */
+      if (!/\.pdf$/i.test(rec.name || '')) {
+        const api = window.__sha3rawyPptxPdf;
+        if (!/\.pptx?$/i.test(rec.name || '') || !api || !api.convert) {
+          say('التصغير بيشتغل على PDF أو عرض شرائح.');
+          return;
+        }
+        say('بحوّل الشرائح الأول…');
+        const raw = rec.data instanceof ArrayBuffer ? rec.data : new Uint8Array(rec.data).buffer;
+        const src = new File([raw], rec.name,
+          {type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
+        const conv = await api.convert(src, (i, n) => say('بحوّل شريحة ' + i + ' من ' + n + '…'));
+        rec = {name: rec.name.replace(/\.pptx?$/i, '') + '.pdf', data: conv.bytes};
+      }
+      const before = (rec.data.byteLength || rec.data.length || 0);
+      say('بجهّز التصغير…');
       const {file, size} = await compress(rec, level);
       if (size >= before) {
         say('الصيغة دي مش هتوفّر حجم (' + mb(before) + ' ← ' + mb(size) + ')؛ الأصل زي ما هو');
@@ -130,8 +144,10 @@
     el.append(sheet);
     el.onclick = e => { if (e.target === el) close(); };
     document.body.append(el);
+    const isDeck = /\.pptx?$/i.test(name);
     sheet.querySelector('.cpSub').textContent = name
-      ? 'بيعمل نسخة أخف من «' + name + '» بحوالي نص الحجم أو أقل. الصفحات بتتحول لصور، فالنص مش هيتحدد في النسخة الجديدة، والأصل بيفضل زي ما هو.'
+      ? (isDeck ? 'بيعمل نسخة أخف من الـPDF اللي اتعمل من «' + name + '». الأصل بيفضل زي ما هو.'
+        : 'بيعمل نسخة أخف من «' + name + '» بحوالي نص الحجم أو أقل. الصفحات بتتحول لصور، فالنص مش هيتحدد في النسخة الجديدة، والأصل بيفضل زي ما هو.')
       : 'افتح ملف PDF الأول.';
     const row = $('cpRow');
     LEVELS.forEach(l => {
