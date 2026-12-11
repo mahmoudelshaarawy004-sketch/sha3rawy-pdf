@@ -321,8 +321,30 @@
     });
   }
 
+  /* الترجمة بتاخد نص الصفحة زي ما هو، فبنصلّح العربي قبلها عشان تطلع ترجمة سليمة */
+  function arabicTermFix() {
+    document.addEventListener('click', ev => {
+      const btn = ev.target && ev.target.closest && ev.target.closest('#trxPage');
+      if (!btn) return;
+      const t = document.getElementById('term');
+      if (t) {
+        const v = t.value || '';
+        if (/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(v)) {
+          const fixed = unmangle(v);
+          if (fixed && fixed !== v) t.value = fixed;
+        }
+      }
+      const pt = document.getElementById('pagetext');
+      if (pt && pt.value && /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(pt.value)) {
+        const fixed = unmangle(pt.value);
+        if (fixed && fixed !== pt.value) pt.value = fixed;
+      }
+    }, true);
+  }
+
   function boot() {
     fileGuard();
+    arabicTermFix();
     arabicWordSelect();
     appBar();
     arabicStatus();
