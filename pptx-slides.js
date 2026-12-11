@@ -37,8 +37,51 @@
     const styles = {};
     const keys = new Map();
     const items = [];
+   بيعرّف مستند شرائح بنفس الواجهة اللي القارئ بيتعامل بيها مع PDF.js
+   (numPages + getPage → getViewport/render/getTextContent)، فالقراءة والتكبير
+   والتقليب والبحث والترجمة والحفظ أوفلاين كلهم بيشتغلوا زي ما هما. */
+(() => {
+  const api = () => window.__sha3rawyPptxPdf;
+
+  const SERIF = /times|serif|roman|cambria|georgia|garamond|palatino|minion|constantia|caslon|baskerville|didot|merriweather|playfair|century|perpetua/i;
+  const MONO = /courier|consolas|mono|menlo|monaco/i;
+  function cssStack(family) {
+    const name = String(family || '').replace(/["']/g, '').trim();
+    const arabic = '"Noto Sans Arabic","Noto Naskh Arabic",Tahoma';
+    if (!name) return 'Arial,' + arabic + ',sans-serif';
+    if (MONO.test(name)) return '"' + name + '",ui-monospace,Menlo,Consolas,monospace';
+    if (SERIF.test(name)) return '"' + name + '","Times New Roman","Liberation Serif",Georgia,"Noto Naskh Arabic",serif';
+    return '"' + name + '",Arial,' + arabic + ',sans-serif';
+  }
+
+  function viewportOf(deck, scale) {
+    const s = scale > 0 ? scale : 1;
+    const w = deck.width * s, h = deck.height * s;
+    const make = sc => ({
+      width: deck.width * sc,
+      height: deck.height * sc,
+      scale: sc,
+      rotation: 0,
+      rawDims: {pageWidth: deck.width, pageHeight: deck.height, pageX: 0, pageY: 0, rotation: 0},
+      transform: [sc, 0, 0, -sc, 0, deck.height * sc],
+      convertToViewportPoint: (x, y) => [x * sc, (deck.height - y) * sc],
+      convertToViewportRectangle: r => [r[0] * sc, (deck.height - r[3]) * sc, r[2] * sc, (deck.height - r[1]) * sc],
+      clone: (o = {}) => make(o.scale || sc)
+    });
+    return make(s);
+  }
+
+  function textContentFrom(runs, deck) {
+    const styles = {};
+    const keys = new Map();
+    const items = [];
+    const seen = new Set();
     for (const r of runs) {
       if (!r || !r.str || !String(r.str).trim()) continue;
+      /* نفس الجزء ممكن يرجع مرتين لو الرسم اتنفذ أكتر من مرة؛ من غير الفلتر النص بيتضاعف */
+      const sig = String(r.str) + '|' + Math.round(r.x || 0) + '|' + Math.round(r.y || 0) + '|' + Math.round(r.w || 0);
+      if (seen.has(sig)) continue;
+      seen.add(sig);
       const family = r.family || '';
       let key = keys.get(family);
       if (!key) {
@@ -144,6 +187,17 @@
     }
   };
   window.__sha3rawySlidesEnabled = true;
+
+  /* لو المستخدم فتح PDF بعد الشرائح: وقّف كاتب النص فوراً عشان ما يغطّيش على نص الـPDF */
+  document.addEventListener('change', event => {
+    const input = event.target;
+    if (!input || input.id !== 'file') return;
+    const file = input.files && input.files[0];
+    if (file && !/\.pptx$/i.test(file.name || '')) {
+      activeDoc = null;
+      slideText.clear();
+    }
+  }, true);
 
   /* استقبال .pptx من زرار الإضافة */
   const accept = () => {
