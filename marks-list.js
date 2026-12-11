@@ -12,7 +12,7 @@
   #mlPanel header{display:flex;align-items:center;gap:10px;padding:4px 2px}
   #mlPanel header button{width:38px;height:38px;border-radius:12px;border:0;background:var(--accent-soft,#eef1f7);color:var(--ink);font-size:16px}
   #mlPanel header span{flex:1;text-align:center;font-weight:750;font-size:15px;display:block}
-  #mlPanel header small{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+  #mlPanel header small{display:block;font-size:11.5px;color:var(--muted);font-weight:600;text-align:center;padding-bottom:2px}
   #mlList{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:16px}
   .mlItem{text-align:start;background:var(--surface,#fff);border:1px solid var(--line,#dbe3ea);border-radius:14px;padding:11px 12px;box-shadow:var(--shadow-sm,0 1px 2px rgba(0,0,0,.06))}
   .mlItem .mlTop{display:flex;align-items:center;gap:8px;font-weight:750;font-size:13px;color:var(--ink)}
@@ -135,14 +135,61 @@
     const {k, list} = marksOf(name);
     const el = document.createElement('div');
     el.id = 'mlPanel';
-    el.innerHTML = '<header><button type="button" id="mlClose">✕</button><span>العلامات والملاحظات</span><small></small></header><div id="mlList"></div>';
+    el.innerHTML = '<header><button type="button" id="mlClose">✕</button><span>العلامات والملاحظات</span><button type="button" id="mlShare" title="مشاركة العلامات">⤴</button></header><div id="mlList"></div>';
     document.body.append(el);
-    el.querySelector('small').textContent = name || '';
+    const sub = document.createElement('small');
+    sub.textContent = name || '';
+    el.querySelector('header').append(sub);
     $('mlClose').onclick = () => el.remove();
+    $('mlShare').onclick = () => shareAll(name, list);
     const cont = $('mlList');
     const sorted = [...list].sort((a, b) => (a.page || 1) - (b.page || 1));
     if (!sorted.length) cont.append(emptyBox());
     else sorted.forEach(m => cont.append(item(m, k, list)));
+  }
+
+  /* مشاركة/نسخ كل العلامات والملاحظات كملف نصي */
+  function asText(name, list) {
+    const sorted = [...(list || [])].sort((a, b) => (a.page || 1) - (b.page || 1));
+    const lines = [(name || 'ملف') + ' — العلامات والملاحظات', ''];
+    sorted.forEach(m => {
+      const kind = m.note && m.type === 'hl' ? 'ملاحظة' : (TYPE[m.type] || 'علامة');
+      lines.push('صفحة ' + (m.page || 1) + ' · ' + kind + (m.text ? ' · «' + m.text + '»' : ''));
+      if (m.note) lines.push('  ملاحظة: ' + m.note);
+    });
+    return lines.join('\n');
+  }
+
+  async function shareAll(name, list) {
+    const say = t => { const s = $('status'); if (s) s.textContent = t; };
+    if (!list || !list.length) { say('مفيش علامات في الملف ده'); return; }
+    const text = asText(name, list);
+    const fileName = (String(name || 'ملف').replace(/\.[^.]+$/, '') || 'ملف') + '-ملاحظات.txt';
+    try {
+      const file = new File([text], fileName, {type: 'text/plain'});
+      if (navigator.canShare && navigator.canShare({files: [file]})) {
+        await navigator.share({files: [file], title: fileName});
+        say('اتشاركت الملاحظات');
+        return;
+      }
+    } catch (e) {}
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        say('اتنسخت الملاحظات — الصقها في أي مكان');
+        return;
+      }
+    } catch (e) {}
+    try {
+      const blob = new Blob([text], {type: 'text/plain;charset=utf-8'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName;
+      document.body.append(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      say('اتحفظت الملاحظات: ' + fileName);
+    } catch (e) { say('مش قادر أشارك الملاحظات'); }
   }
 
   function mount() {
