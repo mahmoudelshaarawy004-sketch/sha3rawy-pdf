@@ -277,8 +277,153 @@
     host.insertBefore(b, host.firstChild);
   }
 
+  /* ---------- قسم العلامات والملاحظات في شاشة المراجعة ---------- */
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  function allMarks() {
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      if (!k.startsWith('ann:')) continue;
+      const name = k.slice(4).split(':')[0];
+      const list = read(k, []);
+      if (!list || !list.length) continue;
+      out.push({name, list});
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  async function openFileAt(name, page) {
+    const back = $('back');
+    if (document.body.classList.contains('reading') && back) back.click();
+    else { const nav = $('navLibrary'); if (nav) nav.click(); }
+    await sleep(500);
+    const cards = [...document.querySelectorAll('#library .filecard')];
+    const card = cards.find(c => {
+      const n = c.querySelector('.filename');
+      return n && n.textContent.trim() === name;
+    });
+    if (!card) return false;
+    const btn = card.querySelector('button') || card;
+    btn.click();
+    for (let i = 0; i < 50; i++) {
+      await sleep(150);
+      if ((($('title') || {}).textContent || '').trim() === name && $('continuousPages')) break;
+    }
+    await sleep(400);
+    const j = $('pagejump');
+    if (j && page) { j.value = String(page); j.dispatchEvent(new Event('change', {bubbles: true})); }
+    await sleep(700);
+    return true;
+  }
+  function studySection() {
+    const panel = $('studyPanel');
+    if (!panel) return;
+    let sec = $('smSec');
+    if (!sec) {
+      sec = document.createElement('section');
+      sec.id = 'smSec';
+      sec.innerHTML = '<h2>العلامات والملاحظات</h2><div id="smList"></div>';
+      panel.append(sec);
+    }
+    const list = $('smList');
+    if (!list) return;
+    const groups = allMarks();
+    list.replaceChildren();
+    if (!groups.length) {
+      const e = document.createElement('div');
+      e.className = 'smEmpty';
+      e.textContent = 'لسه مفيش حاجة معلّمة. علّم أي سطر في ملف وهتلاقيه هنا، وتقدر تفتحه أو تصوّره وتشاركه.';
+      list.append(e);
+      return;
+    }
+    groups.forEach(g => {
+      const head = document.createElement('div');
+      head.className = 'smFile';
+      head.textContent = g.name.replace(/\.[^.]+$/, '');
+      list.append(head);
+      const sorted = [...g.list].sort((a, b) => (a.page || 1) - (b.page || 1));
+      sorted.forEach(m => {
+        const row = document.createElement('div');
+        row.className = 'smRow';
+        const main = document.createElement('button');
+        main.type = 'button';
+        main.className = 'smMain';
+        const top = document.createElement('span');
+        top.className = 'smTop';
+        const pg = document.createElement('b');
+        pg.textContent = 'صفحة ' + (m.page || 1);
+        const kind = document.createElement('i');
+        kind.textContent = m.note && m.type === 'hl' ? 'ملاحظة' : (TYPE[m.type] || 'علامة');
+        top.append(pg, kind);
+        main.append(top);
+        const text = m.note || m.text || '';
+        if (text) {
+          const sn = document.createElement('span');
+          sn.className = 'smSn';
+          let q = String(text);
+          try {
+            const ar = window.__sha3rawyAr;
+            if (ar && ar.unmangle && /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(q)) q = ar.unmangle(q);
+          } catch (e) {}
+          sn.textContent = '«' + q.slice(0, 120) + '»';
+          main.append(sn);
+        }
+        main.onclick = async () => {
+          const ok = await openFileAt(g.name, m.page || 1);
+          const s = $('status');
+          if (!ok && s) s.textContent = 'مش لاقي الملف في المكتبة';
+        };
+        const pic = document.createElement('button');
+        pic.type = 'button';
+        pic.className = 'smPic';
+        pic.textContent = 'صورة';
+        pic.onclick = async ev => {
+          ev.stopPropagation();
+          const s = $('status');
+          if (s) s.textContent = 'بجهّز الصورة…';
+          const ok = await openFileAt(g.name, m.page || 1);
+          const im = window.__sha3rawyImage;
+          if (ok && im && im.shareMark) im.shareMark(m);
+          else if (s) s.textContent = 'مش لاقي الملف في المكتبة';
+        };
+        row.append(main, pic);
+        list.append(row);
+      });
+    });
+  }
+  function mountStudy() {
+    const nav = $('navStudy');
+    if (nav && !nav.dataset.sm) {
+      nav.dataset.sm = '1';
+      nav.addEventListener('click', () => setTimeout(studySection, 60));
+    }
+    const panel = $('studyPanel');
+    if (panel && !panel.dataset.sm) {
+      panel.dataset.sm = '1';
+      new MutationObserver(() => { if (!panel.hidden) studySection(); }).observe(panel, {attributes: true, attributeFilter: ['hidden']});
+    }
+  }
+
+  const css2 = document.createElement('style');
+  css2.textContent = `
+  #smSec{margin-top:16px;padding-top:12px;border-top:1px solid var(--line,#dbe3ea)}
+  #smSec h2{font-size:13px;font-weight:750;color:var(--ink);margin:0 2px 8px;display:block}
+  #smList{display:flex;flex-direction:column;gap:6px}
+  #smList .smFile{font-size:11.5px;font-weight:700;color:var(--muted);padding:8px 4px 2px}
+  #smList .smRow{display:flex;align-items:flex-start;gap:6px}
+  #smList .smMain{flex:1;text-align:start;background:var(--surface,#fff);border:1px solid var(--line,#dbe3ea);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;gap:4px;color:var(--ink)}
+  #smList .smTop{display:flex;align-items:center;gap:7px}
+  #smList .smTop b{font-size:11.5px;font-weight:750;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);border-radius:999px;padding:2px 8px}
+  #smList .smTop i{font-style:normal;font-size:11px;font-weight:700;color:var(--muted)}
+  #smList .smSn{font-size:12px;color:var(--muted);line-height:1.5;max-height:2.9em;overflow:hidden}
+  #smList .smPic{border:0;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);font-size:11.5px;font-weight:700;border-radius:11px;padding:0 11px;height:34px;flex-shrink:0}
+  #smList .smEmpty{border:1px dashed var(--line,#c9d4de);border-radius:14px;padding:18px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.6}
+  `;
+  document.head.append(css2);
+
   mount();
+  mountStudy();
   document.addEventListener('DOMContentLoaded', mount);
   setTimeout(mount, 1200);
-  window.__sha3rawyMarks = { open };
+  setTimeout(mountStudy, 1500);
+  window.__sha3rawyMarks = { open, studySection };
 })();
