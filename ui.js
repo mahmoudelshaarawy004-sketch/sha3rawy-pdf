@@ -247,6 +247,28 @@
     }, true);
   }
 
+  /* النص العربي في الـPDF بيرجع حروف مقلوبة ومنفصلة، وبنعيد تركيب الكلمات منه */
+  function unmangle(t) {
+    const src = String(t || '');
+    if (!/[\u0600-\u06FF]/.test(src)) return src;
+    const isDigit = c => /[0-9\u0660-\u0669]/.test(c);
+    const words = src.split(/\s{2,}/).map(w => {
+      const chars = [...w.replace(/\s+/g, '')];
+      const units = [];
+      for (let i = 0; i < chars.length; i++) {
+        if (isDigit(chars[i])) {
+          let j = i;
+          while (j < chars.length && isDigit(chars[j])) j++;
+          units.push(chars.slice(i, j).join(''));
+          i = j - 1;
+        } else units.push(chars[i]);
+      }
+      return units.reverse().join('');
+    });
+    return words.reverse().join(' ').normalize('NFKC');
+  }
+  window.__sha3rawyAr = { unmangle };
+
   function boot() {
     fileGuard();
     appBar();
