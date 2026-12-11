@@ -318,13 +318,105 @@
     } catch (e) {}
   }
 
+  /* ---------- تصدير PPTX ---------- */
+  async function pptxLib() {
+    if (window.PptxGenJS) return window.PptxGenJS;
+    await new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js';
+      sc.onload = res; sc.onerror = () => rej(new Error('pptxgenjs'));
+      document.head.append(sc);
+    });
+    return window.PptxGenJS;
+  }
+  async function pdfLib() {
+    if (window.pdfjsLib && window.pdfjsLib.getDocument) return window.pdfjsLib;
+    await new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+      sc.onload = res; sc.onerror = () => rej(new Error('pdfjs'));
+      document.head.append(sc);
+    });
+    if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions)
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    return window.pdfjsLib;
+  }
+  function drawOverlays(ctx, objs, W, H) {
+    for (const o of objs) {
+      const x = o.x * W, y = o.y * H, w = o.w * W, h = o.h * H;
+      ctx.save();
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.rotate((o.r || 0) * Math.PI / 180);
+      ctx.translate(-w / 2, -h / 2);
+      ctx.strokeStyle = o.c || COLORS[0];
+      ctx.fillStyle = o.c || COLORS[0];
+      ctx.lineWidth = Math.max(1.5, W * 0.004);
+      if (o.t === 'rect') ctx.strokeRect(0, 0, w, h);
+      else if (o.t === 'ellipse') { ctx.beginPath(); ctx.ellipse(w / 2, h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2); ctx.stroke(); }
+      else if (o.t === 'line') { ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke(); }
+      else if (o.t === 'img' && o.src) {
+        const im = new Image(); im.src = o.src;
+        try { ctx.drawImage(im, 0, 0, w, h); } catch (e) {}
+      } else if (o.t === 'text') {
+        const size = Math.round((o.size || 0.045) * W);
+        ctx.font = '700 ' + size + 'px "Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'right';
+        String(o.text || '').split('\n').forEach((ln, i) => ctx.fillText(ln, w, i * size * 1.3, w));
+      }
+      ctx.restore();
+    }
+  }
+  async function exportPptx() {
+    if (!fileId) { say('افتح ملف الأول'); return; }
+    say('بجهّز نسخة PowerPoint…');
+    const rec = await bytesOf(fileId);
+    if (!rec || !rec.data) { say('مش لاقي الملف الأصلي'); return; }
+    let pdf, Pptx;
+    try { pdf = await pdfLib(); } catch (e) { say('مش قادر أحمّل محرّك الـPDF'); return; }
+    try { Pptx = await pptxLib(); } catch (e) { say('مش قادر أحمّل محرّك PowerPoint'); return; }
+    const doc = await pdf.getDocument({data: rec.data.slice(0)}).promise;
+    const pptx = new Pptx();
+    pptx.author = 'sha3rawy'; pptx.title = ($('title') && $('title').textContent || 'ملف');
+    let first = null;
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const vp1 = page.getViewport({scale: 1});
+      const scale = Math.min(3, Math.max(1.6, 1600 / Math.max(vp1.width, vp1.height)));
+      const vp = page.getViewport({scale});
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({canvasContext: ctx, viewport: vp}).promise;
+      const objs = read('ed:' + fileId + ':' + p, []);
+      if (objs.length) drawOverlays(ctx, objs, c.width, c.height);
+      const data = c.toDataURL('image/png');
+      if (!first) {
+        first = {w: vp1.width / 72, h: vp1.height / 72};
+        pptx.defineLayout({name: 'SHA3RAWY', width: first.w, height: first.h});
+        pptx.layout = 'SHA3RAWY';
+      }
+      const sl = pptx.addSlide();
+      sl.addImage({data, x: 0, y: 0, w: first.w, h: first.h});
+      say('بجهّز نسخة PowerPoint… ' + p + ' / ' + doc.numPages);
+    }
+    const name = (($('title') && $('title').textContent) || 'ملف').replace(/\.(pdf|pptx)$/i, '') + '.pptx';
+    try {
+      await pptx.writeFile({fileName: name});
+      say('اتنزلت «' + name + '» — ' + doc.numPages + ' شريحة');
+    } catch (e) { say('مش قادر أحفظ الـPPTX: ' + e.message); }
+  }
+
   /* ---------- وضع التحرير ---------- */
   const bar = document.createElement('div');
   bar.id = 'peBar';
   bar.innerHTML = '<button data-a="text">نص</button><button data-a="rect">▭</button><button data-a="ellipse">◯</button>' +
     '<button data-a="line">／</button><button data-a="img">صورة</button>' +
     COLORS.map(c => '<button class="sw" data-c="' + c + '" style="background:' + c + '"></button>').join('') +
-    '<button data-a="undo">↶</button><button data-a="done">تم</button><button class="primary" data-a="save">حفظ PDF</button>';
+    '<button data-a="undo">↶</button><button data-a="done">تم</button>' +
+    '<button data-a="save">حفظ PDF</button><button class="primary" data-a="savepptx">حفظ PPTX</button>';
   document.body.append(bar);
 
   const sheet = document.createElement('div');
@@ -356,6 +448,7 @@
     }
     if (a === 'done') { stop(); return; }
     if (a === 'save') { exportPdf(); return; }
+    if (a === 'savepptx') { exportPptx(); return; }
   });
 
   sheet.addEventListener('click', ev => {
