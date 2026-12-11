@@ -13,9 +13,10 @@
   #stHint.on{display:flex}
   #stHint span{flex:1}
   #stHint button{border:0;border-radius:9px;padding:7px 11px;font:700 12.5px var(--font,system-ui);background:rgba(255,255,255,.16);color:#fff}
-  #stOver{position:absolute;inset:0;z-index:7;touch-action:none;cursor:crosshair;display:none}
-  #stOver.on{display:block}
-  #stRect{position:absolute;border:2px dashed var(--accent,#315de7);background:rgba(49,93,231,.12);border-radius:4px;pointer-events:none;display:none}
+  body.stPick .textLayer,body.stPick .textLayer *{user-select:text !important;-webkit-user-select:text !important;pointer-events:auto !important}
+  body.stPick #sheet,body.stPick .cp{cursor:text}
+  body.stPick #context,body.stPick #annBar{display:none !important}
+  #stHint button.primary{background:var(--accent,#315de7);color:#fff}
   #stOut{position:fixed;z-index:125;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-height:52vh;display:none;
     flex-direction:column;background:var(--surface,#fff);border-radius:16px;box-shadow:0 18px 44px rgba(8,12,22,.28);
     border:1px solid var(--line,#e2e8f2);padding:12px}
@@ -30,7 +31,7 @@
 
   const hint = document.createElement('div');
   hint.id = 'stHint';
-  hint.innerHTML = '<span>امسح بإصبعك على الجزء اللي عايز تترجمه</span><button type="button" id="stCancel">إلغاء</button>';
+  hint.innerHTML = '<span>حدد الكلمة أو الجملة بالمسح على النص</span><button type="button" class="primary" id="stGo">ترجم المحدد</button><button type="button" id="stCancel">إلغاء</button>';
   document.body.append(hint);
 
   const panel = document.createElement('div');
@@ -39,100 +40,108 @@
     '<div class="src" id="stSrc"></div><div class="tr" id="stTr"></div>';
   document.body.append(panel);
 
-  const pageArea = () => {
-    const cont = $('continuousPages');
-    if (cont && cont.classList.contains('on')) return cont;
-    return $('sheet');
-  };
+  let timer = 0, last = '';
 
-  function ensureOverlay() {
-    const host = pageArea();
-    if (!host) return null;
-    let o = host.querySelector(':scope > #stOver');
-    if (!o) {
-      o = document.createElement('div');
-      o.id = 'stOver';
-      const r = document.createElement('div');
-      r.id = 'stRect';
-      o.append(r);
-      host.append(o);
-    }
-    return o;
+  const selText = () => {
+    try { return String(window.getSelection() || '').replace(/\s+/g, ' ').trim(); } catch (e) { return ''; }
+  };
+  function clearSel() {
+    try { const sel = window.getSelection(); if (sel) sel.removeAllRanges(); } catch (e) {}
+    last = '';
   }
-  function clearRect() { const r = $('stRect'); if (r) r.style.display = 'none'; }
 
   function arm() {
-    const o = ensureOverlay();
-    if (!o) return;
     arming = true;
-    overlay = o;
-    o.classList.add('on');
+    document.body.classList.add('stPick');
     hint.classList.add('on');
-    clearRect();
-    o.onpointerdown = down;
-    o.onpointermove = move;
-    o.onpointerup = up;
-    o.onpointercancel = cancel;
+    last = '';
+    clearSel();
   }
   function cancel() {
     arming = false;
-    if (overlay) { overlay.classList.remove('on'); overlay.onpointerdown = overlay.onpointermove = overlay.onpointerup = null; }
+    clearTimeout(timer);
+    document.body.classList.remove('stPick');
     hint.classList.remove('on');
-    clearRect();
+    clearSel();
   }
 
-  function down(ev) {
-    if (!arming) return;
-    ev.preventDefault();
-    const host = overlay.parentElement.getBoundingClientRect();
-    start = {x: ev.clientX - host.left, y: ev.clientY - host.top};
-    const r = $('stRect');
-    r.style.display = 'block';
-    r.style.left = start.x + 'px'; r.style.top = start.y + 'px';
-    r.style.width = '0px'; r.style.height = '0px';
-    try { overlay.setPointerCapture(ev.pointerId); } catch (e) {}
-  }
-  function move(ev) {
-    if (!arming || !start) return;
-    ev.preventDefault();
-    const host = overlay.parentElement.getBoundingClientRect();
-    const x = ev.clientX - host.left, y = ev.clientY - host.top;
-    const r = $('stRect');
-    r.style.left = Math.min(x, start.x) + 'px'; r.style.top = Math.min(y, start.y) + 'px';
-    r.style.width = Math.abs(x - start.x) + 'px'; r.style.height = Math.abs(y - start.y) + 'px';
-  }
-  async function up(ev) {
-    if (!arming || !start) return;
-    const hostRect = overlay.parentElement.getBoundingClientRect();
-    const x = ev.clientX - hostRect.left, y = ev.clientY - hostRect.top;
-    const r = {left: Math.min(x, start.x), top: Math.min(y, start.y), width: Math.abs(x - start.x), height: Math.abs(y - start.y)};
-    start = null;
-    if (r.width < 18 || r.height < 12) return;
-    const text = textIn(overlay.parentElement, hostRect, r);
-    cancel();
-    if (!text) {
-      open('', 'مسحت على مكان مفيهوش نص. جرّب على سطر مكتوب، أو اعمل OCR للصفحة لو دي صورة.', 'مفيش نص في المنطقة دي');
-      return;
-    }
-    await translatePicked(text);
-  }
-
-  function textIn(host, hostRect, r) {
-    const spans = [...host.querySelectorAll('.textLayer span, .textLayer div')];
-    const picked = [];
-    for (const sp of spans) {
-      const b = sp.getBoundingClientRect();
-      if (!b.width || !b.height) continue;
-      const l = b.left - hostRect.left, t = b.top - hostRect.top;
-      if (!(l + b.width < r.left || l > r.left + r.width || t + b.height < r.top || t > r.top + r.height)) picked.push(sp);
-    }
-    let txt = picked.map(s => s.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
+  /* الاختيار بإيده: يدوس على كلمة أو يمسح على سطر — بنعمل تحديد نص عادي
+     (اللي بيطلع عليه مقابض السحب بتاعة النظام) وبنترجم المحدد بس. */
+  let down = null;
+  function wordRangeAt(x, y) {
     try {
-      const ar = window.__sha3rawyAr;
-      if (ar && ar.unmangle && /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(txt)) txt = ar.unmangle(txt);
+      if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+      if (document.caretPositionFromPoint) {
+        const pos = document.caretPositionFromPoint(x, y);
+        if (!pos) return null;
+        const r = document.createRange();
+        r.setStart(pos.offsetNode, pos.offset);
+        r.collapse(true);
+        return r;
+      }
     } catch (e) {}
-    return txt;
+    return null;
   }
+  function pickSelection(a, b) {
+    const r1 = wordRangeAt(a.x, a.y), r2 = wordRangeAt(b.x, b.y);
+    if (!r1 || !r2) return '';
+    let r = document.createRange();
+    try {
+      r.setStart(r1.startContainer, r1.startOffset);
+      r.setEnd(r2.endContainer, r2.endOffset);
+      if (r.collapsed) { r = r1; }
+    } catch (e) { r = r1; }
+    /* لو بدأ من آخر السطر، خُد الكلمة كلها */
+    if (r.collapsed) {
+      const n = r.startContainer;
+      if (n && n.nodeType === 3) {
+        r = document.createRange();
+        r.setStart(n, 0);
+        r.setEnd(n, n.length);
+      }
+    }
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    document.dispatchEvent(new Event('selectionchange'));
+    return String(sel).replace(/\s+/g, ' ').trim();
+  }
+
+  document.addEventListener('pointerdown', ev => {
+    if (!arming) return;
+    if (!ev.target.closest || !ev.target.closest('.textLayer')) return;
+    down = {x: ev.clientX, y: ev.clientY};
+    ev.stopPropagation();
+  }, true);
+  document.addEventListener('pointerup', ev => {
+    if (!arming || !down) return;
+    if (!ev.target.closest || !ev.target.closest('.textLayer')) { down = null; return; }
+    ev.stopPropagation();
+    const a = down, b = {x: ev.clientX, y: ev.clientY};
+    down = null;
+    const txt = pickSelection(a, b);
+    if (txt) {
+      clearTimeout(timer);
+      last = txt;
+      timer = setTimeout(() => { if (arming && selText() === txt) translatePicked(txt); }, 900);
+    }
+  }, true);
+
+  document.addEventListener('selectionchange', () => {
+    if (!arming) return;
+    const t = selText();
+    if (!t || t === last) return;
+    last = t;
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (arming && selText() === t) translatePicked(t); }, 900);
+  });
+
+  $('stGo').onclick = () => {
+    const t = selText();
+    if (!t) { open('', 'حدد كلمة أو جملة الأول بالمسح على النص، وبعدها اضغط «ترجم المحدد».', 'مفيش حاجة محددة'); return; }
+    clearTimeout(timer);
+    translatePicked(t);
+  };
 
   const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
   async function gtx(q, sl, tl) {
