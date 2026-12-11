@@ -43,4 +43,11 @@
     loader.src = './pptx-to-pdf.js';
     document.body.append(loader);
   }
+
+  /* تحميل الترجمة (ملف منفصل عشان يفضل صغير وآمن للتعديل) */
+  if (!document.querySelector('script[src$="translate-fix.js"]')) {
+    const translator = document.createElement('script');
+    translator.src = './translate-fix.js';
+    document.body.append(translator);
+  }
 })();
