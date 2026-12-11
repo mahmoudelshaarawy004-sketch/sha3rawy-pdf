@@ -38,7 +38,9 @@
   .ipCv::before{content:'';width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid var(--accent,#315de7)}
   .ipCv.on{background:#fff!important;border-color:var(--accent,#315de7)!important}
   #draw,#highlight{position:relative;overflow:visible}
+  #draw,#highlight,#erase21{flex:0 0 auto !important;min-width:58px !important}
   #draw,#highlight{position:relative;overflow:visible}
+  #draw,#highlight,#erase21{flex:0 0 auto !important;min-width:58px !important}
   `;
   document.head.append(css);
 
@@ -89,6 +91,7 @@
   function addChevron(id, which) {
     const btn = $(id);
     if (!btn || btn.querySelector('.ipCv')) return;
+    if (btn.nextElementSibling && btn.nextElementSibling.classList && btn.nextElementSibling.classList.contains('ipCv')) return;
     const cv = document.createElement('button');
     cv.type = 'button';
     cv.className = 'ipCv';
@@ -421,6 +424,8 @@
         const s = $('status'); if (s) s.textContent = 'رجعت خطوة';
       };
     }
+    const tb = d && d.parentElement;
+    if (tb && tb.dataset.ipScroll !== '1') { tb.dataset.ipScroll = '1'; tb.style.overflowX = 'auto'; tb.style.overflowY = 'visible'; tb.style.scrollbarWidth = 'none'; }
     ensureCanvas();
   }
   function reown() {
