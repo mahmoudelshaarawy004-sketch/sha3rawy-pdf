@@ -1,0 +1,317 @@
+/* شكل حديث ونضيف للتطبيق: ألوان، حواف، ظلال، ووضع ليلي مرتب.
+   بيغيّر الشكل بس، ومش بيلمس أي display أو مقاسات بتاعت التطبيق
+   عشان ما يكسرش حاجة شغالة. */
+
+:root{
+  --bg:#f4f6fb;
+  --surface:#ffffff;
+  --ink:#121a2b;
+  --muted:#66738d;
+  --line:#e2e8f2;
+  --accent:#3b5bfd;
+  --accent-ink:#ffffff;
+  --accent-soft:#eef1ff;
+  --ok:#0f9d8a;
+  --shadow-sm:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.07);
+  --shadow-md:0 4px 14px rgba(16,24,40,.09);
+  --shadow-lg:0 14px 36px rgba(16,24,40,.14);
+  --radius:14px;
+  --radius-sm:10px;
+  --font:"SF Pro Text",-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Arabic","Cairo",Tahoma,Arial,sans-serif;
+}
+
+body.dark{
+  --bg:#0b1120;
+  --surface:#151d2e;
+  --ink:#eef2fb;
+  --muted:#9aa8c0;
+  --line:#243149;
+  --accent:#7c93ff;
+  --accent-ink:#0b1120;
+  --accent-soft:#1b2540;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.35);
+  --shadow-md:0 6px 18px rgba(0,0,0,.45);
+  --shadow-lg:0 18px 44px rgba(0,0,0,.55);
+}
+
+body{
+  font-family:var(--font);
+  background:var(--bg);
+  color:var(--ink);
+  font-size:15px;
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ---------- الهيدر: بار تطبيق حقيقي ---------- */
+header{
+  display:grid;grid-template-columns:1fr auto auto auto;
+  align-items:center;gap:6px;
+  height:auto;min-height:64px;padding:8px 12px;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);
+  backdrop-filter:saturate(1.4) blur(14px);
+  -webkit-backdrop-filter:saturate(1.4) blur(14px);
+  border-bottom:1px solid var(--line);
+}
+#uiAppBar{display:flex;align-items:center;gap:10px;min-width:0}
+#uiAppBar strong{font-size:18px;font-weight:800;letter-spacing:-0.03em;line-height:1.1;color:var(--ink)}
+#uiAppBar small{display:block;font-size:11px;color:var(--muted);font-weight:600;margin-top:1px}
+#uiAppBar svg{width:34px;height:34px;border-radius:11px;box-shadow:var(--shadow-sm);flex-shrink:0}
+header>span{display:none}
+header button{
+  width:38px;height:38px;border-radius:12px;
+  background:var(--soft,var(--accent-soft));border:0;color:var(--ink);
+  font-weight:700;font-size:13px;
+}
+header button:hover{background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+#language{width:auto;padding:0 12px;border-radius:12px}
+
+/* ---------- الأزرار: شكل موحّد، من غير ما نلمس مقاساتها ---------- */
+button,label.btn,select{
+  border-radius:var(--radius-sm);
+  transition:background .16s ease,box-shadow .16s ease,color .16s ease,border-color .16s ease,transform .06s ease;
+}
+button.primary,label.btn.primary,.primary{
+  background:var(--accent);
+  color:var(--accent-ink);
+  font-weight:650;
+  box-shadow:var(--shadow-sm);
+}
+button:hover,label.btn:hover{background:var(--accent-soft)}
+header button,header label.btn{border-radius:11px}
+header button:hover,header label.btn:hover{background:var(--accent-soft);color:var(--accent)}
+
+/* ---------- المكتبة ---------- */
+#home{padding-bottom:96px}
+main{padding-bottom:92px}
+#home .intro h1,.hero h1{font-size:23px;line-height:1.28;letter-spacing:-0.03em;font-weight:750}
+#home .intro p,.hero p{color:var(--muted);font-size:13px}
+.eyebrow{font-size:10px;letter-spacing:.12em;font-weight:700;color:var(--accent)}
+.stats>div{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:12px 8px;box-shadow:var(--shadow-sm);
+}
+.stats b{font-weight:750;letter-spacing:-0.02em}
+.stats small{color:var(--muted)}
+
+#filter,#search,#pagejump,textarea,input[type=search],select{
+  border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);
+}
+#filter:focus,#search:focus,textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+
+.libcontrols button,.libcontrols select{
+  border:1px solid var(--line);border-radius:999px;background:var(--surface);box-shadow:var(--shadow-sm);
+}
+.libcontrols button:hover{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
+
+.filecard{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow-sm);
+  transition:box-shadow .16s ease,border-color .16s ease;
+}
+.filecard:hover{box-shadow:var(--shadow-md);border-color:color-mix(in srgb,var(--accent) 28%,var(--line))}
+.filecard .cover{
+  border-radius:9px;border:1px solid var(--line);overflow:hidden;
+  background:linear-gradient(160deg,var(--accent-soft),color-mix(in srgb,var(--accent) 10%,var(--surface)));
+  color:var(--accent);
+}
+.filecard .filename{font-weight:750;font-size:15.5px;letter-spacing:-0.02em;color:var(--ink)}
+.filecard .meta{color:var(--muted);font-size:11.5px;font-weight:600}
+.filecard .progress{background:var(--accent-soft);border-radius:999px;overflow:hidden}
+.filecard .progress>i{background:var(--accent);border-radius:999px}
+.fileactions button{border-radius:10px;border:1px solid var(--line);background:transparent}
+.fileactions button:hover{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+
+/* ---------- القارئ ---------- */
+#reader .readerhead{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  gap:10px;height:auto;min-height:60px;padding:8px 10px;
+  background:color-mix(in srgb,var(--surface) 94%,transparent);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+#back{
+  width:40px!important;min-width:40px!important;height:40px!important;border-radius:50%!important;padding:0!important;
+  background:var(--accent-soft)!important;color:var(--accent)!important;
+  display:grid!important;place-items:center;flex-shrink:0;box-shadow:none!important;
+}
+#back:hover{background:color-mix(in srgb,var(--accent) 18%,var(--surface));color:var(--accent)}
+#back svg{width:18px;height:18px}
+#backLabel{display:none}
+#uiTitleBox{min-width:0;display:flex;flex-direction:column;gap:1px;direction:inherit}
+#uiTitleBox #title{
+  font-size:15px;font-weight:700;letter-spacing:-0.01em;margin:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:none;
+}
+#uiSub{font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#uiHeadActions{display:flex;align-items:center;gap:6px}
+#uiHeadRest{display:none}
+#uiHeadActions button{
+  width:38px;height:38px;border-radius:12px;padding:0;
+  background:var(--accent-soft);color:var(--accent);
+  display:grid;place-items:center;border:0;
+}
+#uiHeadActions button:hover{background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
+#uiHeadActions button svg{width:18px;height:18px}
+#uiHeadActions button .lb{display:none}
+#uiHeadMore{background:var(--surface)!important;color:var(--ink)!important;box-shadow:0 0 0 1px var(--line)}
+#reader .readerhead button{border-radius:12px}
+
+#viewport{background:var(--bg);padding-bottom:150px}
+#continuousPages .cp{
+  border-radius:var(--radius);overflow:hidden;
+  box-shadow:var(--shadow-md);
+}
+
+/* ---------- الشريط السفلي: كارت أدوات ---------- */
+.inkbar.uihidden{display:none!important}
+#uiDock{
+  position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9;
+  pointer-events:none;
+}
+#uiDockRow{
+  pointer-events:auto;
+  display:flex;align-items:center;justify-content:space-around;gap:2px;
+  background:color-mix(in srgb,var(--surface) 97%,transparent);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border-radius:20px;
+  box-shadow:0 -8px 28px rgba(16,24,40,.14),0 0 0 1px var(--line);
+  padding:8px 6px 10px;
+}
+#uiDockRow button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  width:58px;height:54px;border-radius:14px;padding:0;
+  background:transparent;color:var(--muted);border:0;
+  font-size:10px;font-weight:650;line-height:1;
+}
+#uiDockRow button svg{width:22px;height:22px}
+#uiDockRow button .lb{font-size:10px;font-weight:650}
+#uiDockRow button.primary,#uiDockRow button[aria-pressed="true"]{
+  background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow-sm);
+}
+#uiDockRow button:hover{background:var(--accent-soft);color:var(--accent)}
+#uiDockRow button.primary:hover{background:var(--accent);color:var(--accent-ink)}
+
+/* ---------- شيت "المزيد" ---------- */
+#uiSheet{
+  position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;justify-content:flex-end;
+  background:rgba(10,16,28,.45);backdrop-filter:blur(3px);
+}
+#uiSheet .uiSheetGrid{
+  background:var(--surface);border-radius:22px 22px 0 0;
+  padding:16px 12px 2px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+  box-shadow:0 -12px 34px rgba(16,24,40,.22);
+}
+#uiSheet .uiSheetGrid button,#uiSheet .uiSheetGrid .uiTile{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  min-height:76px;padding:10px 4px;border-radius:16px;
+  background:color-mix(in srgb,var(--bg) 55%,var(--surface));
+  border:1px solid var(--line);font-size:11.5px;font-weight:700;color:var(--ink);
+  width:100%;height:auto;box-sizing:border-box;
+}
+#uiSheet .uiSheetGrid input[type=color]{
+  -webkit-appearance:none;appearance:none;width:38px;height:38px;padding:0;border:0;
+  border-radius:50%;background:transparent;box-shadow:0 0 0 2px var(--line);
+  cursor:pointer;
+}
+#uiSheet .uiSheetGrid input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+#uiSheet .uiSheetGrid input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+#uiSheet .uiSheetGrid button svg{width:20px;height:20px}
+#uiSheet .uiSheetGrid button .lb{font-size:11px}
+#uiSheet .uiSheetGrid button.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+#uiSheet .uiSheetClose{
+  align-self:center;margin:10px 0 calc(14px + env(safe-area-inset-bottom));
+  padding:11px 34px;border-radius:999px;background:var(--surface);
+  box-shadow:0 0 0 1px var(--line),var(--shadow-sm);font-weight:750;font-size:13px;color:var(--ink);
+  width:auto;height:auto;border:0;
+}
+
+/* شريط التنقل بين الصفحات */
+#reader>.bar:not(.inkbar):not(:last-child){
+  bottom:calc(92px + env(safe-area-inset-bottom))!important;
+  left:8px!important;right:8px!important;transform:none!important;max-width:none!important;
+  padding:6px 8px!important;gap:4px!important;border-radius:20px!important;
+  justify-content:space-between!important;
+  background:color-mix(in srgb,var(--surface) 93%,transparent);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  /* حلقة بالظل مش border، عشان ما تزقّش الأزرار برة الشريط */
+  box-shadow:0 0 0 1px var(--line),var(--shadow-lg);
+}
+#reader>.bar:not(.inkbar):not(:last-child) button{
+  border-radius:10px!important;background:transparent!important;color:var(--muted)!important;
+  font-weight:700;font-size:13px;
+}
+#reader>.bar:not(.inkbar):not(:last-child) #continuous{
+  border-radius:50%!important;width:38px!important;height:38px!important;
+  background:var(--accent-soft)!important;color:var(--accent)!important;font-size:15px;
+}
+#reader>.bar:not(.inkbar):not(:last-child) #continuous.primary{
+  background:var(--accent)!important;color:var(--accent-ink)!important;
+}
+#reader>.bar:not(.inkbar):not(:last-child) #page{color:var(--ink)!important;font-weight:750;font-size:12.5px}
+#reader>.bar:not(.inkbar):not(:last-child) #fit{font-size:11.5px!important}
+#viewport{padding-bottom:172px!important}
+#reader>.bar:not(.inkbar):not(:last-child) button:hover{background:var(--accent-soft);color:var(--accent)}
+#reader #page{font-weight:650;letter-spacing:-0.01em}
+#reader #pagejump{border-radius:9px;font-weight:600}
+
+#reader>.inkbar{
+  background:color-mix(in srgb,var(--surface) 95%,transparent);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:0 0 0 1px var(--line),var(--shadow-lg);
+  /* الأدوات كلها تدخل في صف واحد: أيقونات أصغر شوية ومسافات أضيق */
+  gap:2px;padding:4px 6px;
+}
+#reader>.inkbar button{width:32px;height:32px}
+#reader>.inkbar #color{width:24px;height:26px;padding:1px}
+#reader>.inkbar #erase21,#reader>.inkbar #redo21,#reader>.inkbar #clear21{
+  min-width:28px!important;padding:4px 3px!important;font-size:10px!important;
+}
+#reader>.inkbar button{border-radius:999px}
+#reader>.inkbar button:hover{background:var(--accent-soft);color:var(--accent)}
+#reader>.inkbar button.primary,#reader>.inkbar button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+#reader>.inkbar #color{border:1px solid var(--line);border-radius:999px}
+
+/* شريط البحث جوه القارئ: بيظهر بس لما تدوس بحث */
+#reader>.bar:last-child{
+  display:none!important;position:fixed!important;
+  bottom:150px;left:50%;transform:translateX(-50%);
+  width:calc(100% - 28px);max-width:420px;z-index:8;
+  border-radius:999px!important;background:var(--surface)!important;
+  box-shadow:0 0 0 1px var(--line),var(--shadow-lg);
+  padding:5px 8px!important;
+}
+body.uiSearchOn #reader>.bar:last-child{display:flex!important}
+
+#status:not(:empty){
+  bottom:auto!important;top:auto!important;
+  background:color-mix(in srgb,var(--surface) 95%,transparent);
+  backdrop-filter:blur(10px);
+  border-radius:999px;
+  box-shadow:var(--shadow-md);
+  color:var(--ink);
+}
+
+/* ---------- النوافذ واللوحات ---------- */
+#popup,#assistant,.aboutCard{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:18px;
+  box-shadow:var(--shadow-lg);
+}
+/* شريط الأدوات اللي بيظهر فوق التحديد: لونه غامق، فالنص لازم يفضل فاتح */
+#context button{
+  border-radius:10px;border:1px solid #ffffff26;background:#ffffff14;color:#fff;
+}
+#context button:hover{background:#ffffff2e;border-color:#ffffff40;color:#fff}
+.pophead button{border-radius:10px}
+#quizbox button{border-radius:10px;border:1px solid var(--line)}
+
+/* لوحات الموديولات (تنظيم الصفحات / التوقيع / الصور) */
+#poPanel,#sgPanel,#ppPanel{background:var(--bg);color:var(--ink)}
+#poPanel header,#sgPanel header,#ppPanel header{font-weight:700}
+#poBar,#ppBar,#sgApply{background:var(--surface);border-top:1px solid var(--line);box-shadow:var(--shadow-lg)}
+
+/* ---------- تمرير نضيف ---------- */
+#viewport::-webkit-scrollbar,#assistant::-webkit-scrollbar{width:6px}
+#viewport::-webkit-scrollbar-thumb,#assistant::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 38%,transparent);border-radius:999px}
