@@ -408,7 +408,23 @@
       groups.forEach(g => all.push(...g.list.map(m => Object.assign({}, m, {_file: g.name}))));
       shareEverything(all);
     };
-    bar.append(totTxt, allBtn);
+    const walkAll = document.createElement('button');
+    walkAll.type = 'button';
+    walkAll.className = 'smShare';
+    walkAll.textContent = '▶ مراجعة';
+    walkAll.title = 'راجع العلامات واحدة واحدة';
+    walkAll.onclick = async () => {
+      const g = groups[0];
+      if (!g) return;
+      const first = [...g.list].sort((a, b) => (a.page || 1) - (b.page || 1))[0];
+      const s = $('status');
+      if (s) s.textContent = 'بفتح الملف…';
+      const ok = await openFileAt(g.name, first.page || 1);
+      if (!ok) { if (s) s.textContent = 'مش لاقي الملف في المكتبة'; return; }
+      await sleep(700);
+      startWalk(g.list);
+    };
+    bar.append(totTxt, walkAll, allBtn);
     list.append(bar);
     /* بحث في العلامات — بينفع لما الملف بيبقى فيه عشرات العلامات */
     const rowsIdx = [];
@@ -589,5 +605,5 @@
   document.addEventListener('DOMContentLoaded', mount);
   setTimeout(mount, 1200);
   setTimeout(mountStudy, 1500);
-  window.__sha3rawyMarks = { open, studySection };
+  window.__sha3rawyMarks = { open, studySection, startWalk };
 })();
