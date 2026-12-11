@@ -710,10 +710,14 @@
     const cg = kid(kid(el, 'spPr'), 'custGeom');
     const paths = kids(kid(cg, 'pathLst'), 'path');
     if (!paths.length) return false;
+    /* المسار من غير w/h بيتقاس على مقاس الشكل نفسه (xfrm/ext) */
+    const ext = kid(kid(kid(el, 'spPr'), 'xfrm'), 'ext');
+    const ecx = ext ? num(ext, 'cx', 0) : 0, ecy = ext ? num(ext, 'cy', 0) : 0;
     ctx.beginPath();
     for (const p of paths) {
       const pw = num(p, 'w', 0), ph = num(p, 'h', 0);
-      const sx = pw ? rect.w / pw : 1, sy = ph ? rect.h / ph : 1;
+      const sx = pw ? rect.w / pw : (ecx ? rect.w / ecx : 1);
+      const sy = ph ? rect.h / ph : (ecy ? rect.h / ecy : 1);
       const X = v => rect.x + v * sx, Y = v => rect.y + v * sy;
       for (const c of p.children) {
         const t = c.localName;
@@ -975,6 +979,7 @@
         const bx = rightSide ? left + width + gap : left - gap;
         const ch = item.bullet === '#' ? '1.' : item.bullet;
         ctx.fillText(ch, bx, y + item.lh * 0.78);
+        noteText(ctxSlide, ch, bx, y, 0, size, (item.words[0] && item.words[0].style.color) || '#000', false, '');
         ctx.textAlign = 'left';
       }
       drawTextLine(ctx, item, y, left, width, scale);
