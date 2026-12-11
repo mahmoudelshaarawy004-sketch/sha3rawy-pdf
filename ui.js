@@ -384,6 +384,26 @@
     new MutationObserver(fix).observe(panel, { childList: true, subtree: true, characterData: true });
   }
 
+  /* ضغط على مصطلح محفوظ: التطبيق بيدوّر في القاموس بس مش بيفتح لوحة القاموس،
+     فالنتيجة كانت بتتحسب في لوحة مخفية والمستخدم مش شايف حاجة */
+  function savedTermTap() {
+    document.addEventListener('click', e => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const btn = t.closest('#cards button');
+      if (!btn) return;
+      const q = (btn.textContent || '').trim();
+      setTimeout(() => {
+        const term = $('term');
+        if (term && q) term.value = q;
+        const sheet = $('dictSheet');
+        if (sheet && !sheet.classList.contains('open')) { const d = $('dictBtn'); if (d) d.click(); }
+        const l = $('lookup');
+        if (l) l.click();
+      }, 80);
+    }, true);
+  }
+
   function boot() {
     fileGuard();
     arabicTermFix();
@@ -391,6 +411,7 @@
     appBar();
     arabicStatus();
     arabicStudy();
+    savedTermTap();
     build();
     const head = document.querySelector('.readerhead');
     if (head) new MutationObserver(() => { if (!sheetOpen) build(); }).observe(head, {childList: true, subtree: true});
