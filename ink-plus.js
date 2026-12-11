@@ -95,6 +95,7 @@
     const cv = document.createElement('button');
     cv.type = 'button';
     cv.className = 'ipCv';
+    cv.dataset.kind = which;
     cv.textContent = '';
     cv.setAttribute('aria-label','الألوان');
     cv.title = 'الألوان';
@@ -400,7 +401,7 @@
     const cv = t.closest('.ipCv');
     if (cv) {
       ev.preventDefault(); ev.stopPropagation();
-      openPalette(cv.closest('#draw') ? 'pen' : cv.closest('#erase21') ? 'er' : 'hl', cv);
+      openPalette(cv.dataset.kind || 'hl', cv);
       return;
     }
     if (t.closest('#draw')) { ev.preventDefault(); ev.stopPropagation(); setMode('pen'); return; }
