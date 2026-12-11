@@ -253,6 +253,52 @@
     choose();
   }, true);
 
+  /* ملف مصوّر (مفيش نص خالص): نعرض عليه مرة واحدة إننا نستخرج النص بالـOCR */
+  let offeredFor = '';
+  async function offerForScanned() {
+    const name = (($('title') || {}).textContent || '').trim();
+    if (!name || !/\.pdf$/i.test(name)) return;
+    if (offeredFor === name) return;
+    if (window.__ocrBusy) return;
+    await new Promise(r => setTimeout(r, 1600));
+    const txt = (($('pagetext') || {}).value || '').trim();
+    if (txt.length > 20) return;
+    const id = await fileId();
+    if (!id) return;
+    if (get('ocrOffered:' + id)) return;
+    if (get(storeKey(id, 1))) return;
+    const total = totalPages();
+    if (!total) return;
+    offeredFor = name;
+    const old = $('ocrOffer');
+    if (old) old.remove();
+    const box = document.createElement('div');
+    box.id = 'ocrOffer';
+    box.innerHTML = '<div class="ocrBox"><div class="ocrT">الملف ده صور من غير نص — أستخرج النص بالـOCR؟</div>' +
+      '<button type="button" data-o="all">كل الصفحات (' + total + ')</button>' +
+      '<button type="button" data-o="one">الصفحة اللي قدامي</button>' +
+      '<button type="button" class="ocrX">مش دلوقتي</button></div>';
+    box.style.cssText = 'position:fixed;inset:0;z-index:126;background:rgba(10,16,28,.45);display:flex;align-items:flex-end';
+    box.onclick = e => {
+      const o = e.target.closest('[data-o]');
+      if (o) { box.remove(); put('ocrOffered:' + id, '1'); (o.dataset.o === 'all' ? runAll : run)(); return; }
+      if (e.target === box || e.target.closest('.ocrX')) { box.remove(); put('ocrOffered:' + id, '1'); }
+    };
+    document.body.append(box);
+  }
+
+  /* نفس الورقة بتاخد نفس شكل ورقة الاختيار */
+  const offerCss = document.createElement('style');
+  offerCss.textContent = `#ocrOffer .ocrBox{width:100%;background:var(--surface,#fff);border-radius:20px 20px 0 0;padding:16px 16px 22px;display:grid;gap:10px;font:600 14px/1.2 system-ui}
+  #ocrOffer .ocrT{font-size:13px;color:#5b6b7f;padding:2px 4px 6px}
+  #ocrOffer button{border:0;border-radius:14px;padding:15px;font:inherit;background:#eef1f7;color:#142638}
+  #ocrOffer button[data-o="all"]{background:#315de7;color:#fff}
+  #ocrOffer .ocrX{background:transparent;color:#5b6b7f}`;
+  document.head.append(offerCss);
+
+  const titleEl = $('title');
+  if (titleEl && titleEl.parentNode) new MutationObserver(() => { offerForScanned(); }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+
   watchPage();
-  window.__sha3rawyOcr = { run, runAll };
+  window.__sha3rawyOcr = { run, runAll, offerForScanned };
 })();
