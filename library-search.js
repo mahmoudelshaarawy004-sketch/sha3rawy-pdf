@@ -358,8 +358,75 @@
     anchor.insertAdjacentElement('afterend', b);
   }
 
+
+  /* المكتبة فاضية فعلاً ≠ البحث ملقاش نتايج: الرسالة لازم تفرق */
+  function esc(t) { return String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function emptyState() {
+    const empty = $('empty'), lib = $('library');
+    if (!empty || !lib) return;
+    if (empty.dataset.orig === undefined) empty.dataset.orig = empty.innerHTML;
+    const cards = [...lib.querySelectorAll('.filecard')];
+    const visible = cards.filter(c => !c.hidden && getComputedStyle(c).display !== 'none').length;
+    const total = Number((($('fileCount') || {}).textContent || '0')) || 0;
+    const q = (($('filter') || {}).value || '').trim();
+    const folder = (($('folderFilter') || {}).value || '');
+    const fav = $('favFilter');
+    const favOn = !!(fav && (fav.classList.contains('on') || fav.getAttribute('aria-pressed') === 'true'));
+    const filtering = !!(q || folder || favOn);
+    const noHit = empty.dataset.noHit === '1';
+    /* شريط "كمّل من حيث ما وقفت" مش تابع للبحث، فبيفضل ظاهر جنب رسالة مفيش نتايج */
+    const strip = $('crStrip');
+    if (strip) {
+      const nm = ((strip.querySelector('b') || {}).textContent || '').toLowerCase();
+      strip.style.display = (q && !nm.includes(q.toLowerCase())) ? 'none' : '';
+    }
+    /* في ملفات، وفي فلتر شغال، ومفيش ولا كارت ظاهر: التطبيق بيسيب الشاشة فاضية
+       من غير أي كلمة، فبنقول للمستخدم إن مفيش نتايج ونعرضله زرار يمسح البحث */
+    if (total > 0 && filtering && visible === 0) {
+      empty.hidden = false;
+      empty.dataset.noHit = '1';
+      empty.innerHTML = '<div class="lsNoHit"><b>مفيش نتايج</b><span>' +
+        (q ? 'مفيش ملف فيه «' + esc(q) + '»' : 'مفيش ملفات في الفلتر ده') +
+        '</span><button type="button" id="lsClear">امسح البحث والفلتر</button></div>';
+      const c = $('lsClear');
+      if (c) c.onclick = () => {
+        const sr = $('filter'); if (sr) { sr.value = ''; sr.dispatchEvent(new Event('input', {bubbles: true})); }
+        const f = $('folderFilter'); if (f && f.value) { f.value = ''; f.dispatchEvent(new Event('change', {bubbles: true})); }
+        if (favOn && fav) fav.click();
+        setTimeout(emptyState, 260);
+      };
+      return;
+    }
+    if (noHit) {
+      empty.dataset.noHit = '';
+      empty.innerHTML = empty.dataset.orig;
+      empty.hidden = visible > 0 || total > 0;
+    }
+  }
+  function watchEmpty() {
+    if (window.__lsEmptyWatch) return;
+    window.__lsEmptyWatch = '1';
+    const css = document.createElement('style');
+    css.textContent = '#empty .lsNoHit{display:grid;gap:8px;justify-items:center;padding:10px}' +
+      '#empty .lsNoHit b{font-size:15px;color:var(--ink,#142638)}' +
+      '#empty .lsNoHit span{font-size:12.5px;color:var(--muted,#5b6b7f)}' +
+      '#empty .lsNoHit button{border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:700;background:var(--accent,#315de7);color:#fff}';
+    document.head.append(css);
+    ['input', 'change'].forEach(ev => document.addEventListener(ev, e => {
+      const t = e.target;
+      if (t && t.id && /^(search|folderFilter|filter)$/.test(t.id)) setTimeout(emptyState, 220);
+    }, true));
+    document.addEventListener('click', e => {
+      const t = e.target;
+      if (t && t.closest && t.closest('#favFilter')) setTimeout(emptyState, 220);
+    }, true);
+    setInterval(emptyState, 900);
+  }
+
   mount();
   arabicFind();
+  watchEmpty();
+  setTimeout(emptyState, 1200);
   if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', () => { mount(); arabicFind(); });
   window.__sha3rawyLibrarySearch = { build, search, panel, flat, rev, matchExact, matchFuzzy, matchFlat, pagesOf };
 })();
