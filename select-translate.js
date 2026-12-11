@@ -91,13 +91,15 @@
       r.setEnd(r2.endContainer, r2.endOffset);
       if (r.collapsed) { r = r1; }
     } catch (e) { r = r1; }
-    /* لو بدأ من آخر السطر، خُد الكلمة كلها */
+    /* دوسة واحدة = الكلمة اللي تحت الصباع بس (جوّه نفس سطر النص) */
     if (r.collapsed) {
-      const n = r.startContainer;
+      const n = r.startContainer, off = r.startOffset;
       if (n && n.nodeType === 3) {
-        r = document.createRange();
-        r.setStart(n, 0);
-        r.setEnd(n, n.length);
+        const t = n.data;
+        let a2 = Math.min(off, t.length), b2 = a2;
+        while (a2 > 0 && !/\s/.test(t[a2 - 1])) a2--;
+        while (b2 < t.length && !/\s/.test(t[b2])) b2++;
+        if (b2 > a2) { r = document.createRange(); r.setStart(n, a2); r.setEnd(n, b2); }
       }
     }
     const sel = window.getSelection();
