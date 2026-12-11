@@ -84,8 +84,17 @@
     paint();
   }
 
+  /* النص العربي بيطلع مقلوب ومفصول، فبنعيد تركيبه قبل القراءة */
+  const readable = t => {
+    try {
+      const ar = window.__sha3rawyAr;
+      if (ar && ar.unmangle && /[\u0600-\u06FF]/.test(t || '')) return ar.unmangle(t);
+    } catch (e) {}
+    return t;
+  };
+
   function start() {
-    const text = ($('pagetext') && $('pagetext').value) || ($('term') && $('term').value) || '';
+    const text = readable(($('pagetext') && $('pagetext').value) || ($('term') && $('term').value) || '');
     const list = sentences(text);
     if (!list.length) { say('مفيش نص في الصفحة دي أقراه'); return; }
     queue = list; idx = 0; active = true; paused = false;
