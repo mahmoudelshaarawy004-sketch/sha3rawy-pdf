@@ -136,7 +136,7 @@
       if (cur) cur.note = note;
       if (cur && !note) delete cur.note;
     } else if (pending) {
-      list.push({ id: 'a' + Date.now(), page: pending.page, type: 'hl', rects: pending.rects, note });
+      list.push({ id: 'a' + Date.now(), page: pending.page, type: 'hl', rects: pending.rects, note, text: (pending.text || '').slice(0, 240) });
     }
     saveAll(list); render(); hideNote();
   });
@@ -158,7 +158,8 @@
       .map(r => [(r.left - box.left) / box.width, (r.top - box.top) / box.height, r.width / box.width, r.height / box.height]);
     if (!rects.length) return null;
     const page = slotEl.dataset && slotEl.dataset.page ? +slotEl.dataset.page : pageNo();
-    return { page, rects, box: range.getBoundingClientRect(), slot: slotEl };
+    const text = String(sel.toString() || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    return { page, rects, text, box: range.getBoundingClientRect(), slot: slotEl };
   }
 
   async function maybeShowBar() {
@@ -180,13 +181,13 @@
     const t = ev.target.dataset && ev.target.dataset.t;
     if (!t || !selection) return;
     if (t === 'note') {
-      pending = { page: selection.page, rects: selection.rects };
+      pending = { page: selection.page, rects: selection.rects, text: selection.text };
       selection = null; hideBar();
       showNote(null);
       return;
     }
     const list = marks();
-    list.push({ id: 'a' + Date.now(), page: selection.page, type: t, rects: selection.rects });
+    list.push({ id: 'a' + Date.now(), page: selection.page, type: t, rects: selection.rects, text: String((selection.text || '')).slice(0, 240) });
     saveAll(list); render();
     selection = null; hideBar();
     window.getSelection()?.removeAllRanges();
