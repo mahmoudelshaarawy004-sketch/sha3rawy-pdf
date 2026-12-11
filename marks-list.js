@@ -156,6 +156,13 @@
   function asText(name, list) {
     const sorted = [...(list || [])].sort((a, b) => (a.page || 1) - (b.page || 1));
     const lines = [(name || 'ملف') + ' — العلامات والملاحظات', ''];
+    /* صفحات العلامة المرجعية كمان، عشان الملخص يبقى كامل */
+    try {
+      const annKey = keyFor(name);
+      const id = annKey ? annKey.slice(4) : null;
+      const bms = id ? JSON.parse(localStorage.getItem('marks:' + id) || '[]') : [];
+      if (bms && bms.length) { lines.push('علامة مرجعية على صفحات: ' + bms.join('، '), ''); }
+    } catch (e) {}
     sorted.forEach(m => {
       const kind = m.note && m.type === 'hl' ? 'ملاحظة' : (TYPE[m.type] || 'علامة');
       lines.push('صفحة ' + (m.page || 1) + ' · ' + kind + (m.text ? ' · «' + m.text + '»' : ''));
