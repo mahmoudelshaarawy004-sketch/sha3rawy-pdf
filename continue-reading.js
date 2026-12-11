@@ -95,8 +95,52 @@
     });
   }
 
+
+  /* شارة على كل كارت في المكتبة: كام علامة وكام صفحة فيها رسم بالقلم */
+  function markCounts() {
+    const map = new Map();
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      let name = null, n = 0, ink = false;
+      if (k.startsWith('ann:')) { name = k.slice(4).split(':')[0]; ink = false; }
+      else if (k.startsWith('ink:')) { name = k.slice(4).split(':')[0]; ink = true; }
+      else continue;
+      if (!name) continue;
+      try { n = (JSON.parse(localStorage.getItem(k)) || []).length; } catch (e) { n = 0; }
+      if (!n) continue;
+      if (!map.has(name)) map.set(name, {marks: 0, ink: 0});
+      map.get(name)[ink ? 'ink' : 'marks'] += n;
+    }
+    return map;
+  }
+  function badges() {
+    const lib = $('library');
+    if (!lib) return;
+    const m = markCounts();
+    lib.querySelectorAll('.filecard').forEach(card => {
+      const nm = ((card.querySelector('.filename') || {}).textContent || '').trim();
+      const c = m.get(nm);
+      let b = card.querySelector('.crBadge');
+      if (!c) { if (b) b.remove(); return; }
+      if (!b) {
+        b = document.createElement('span');
+        b.className = 'crBadge';
+        const anchor = card.querySelector('.progress') || card.querySelector('.fileactions');
+        if (anchor && anchor.parentElement === card) card.insertBefore(b, anchor);
+        else card.append(b);
+      }
+      const bits = [];
+      if (c.marks) bits.push(c.marks + ' علامة');
+      if (c.ink) bits.push(c.ink + ' رسم');
+      b.textContent = bits.join(' · ');
+    });
+  }
+  const badgeCss = document.createElement('style');
+  badgeCss.textContent = '.filecard .crBadge{display:block;margin:4px 0 0;font-size:11px;font-weight:700;color:var(--accent,#315de7);background:var(--accent-soft,#eef1f7);border-radius:999px;padding:3px 9px;text-align:center}';
+  document.head.append(badgeCss);
+
   let t = 0;
-  function kick() { clearTimeout(t); t = setTimeout(() => { paint(); arabize(); }, 400); }
+  function kick() { clearTimeout(t); t = setTimeout(() => { paint(); arabize(); badges(); }, 400); }
 
   const lib = $('library');
   if (lib) new MutationObserver(kick).observe(lib, {childList: true});
