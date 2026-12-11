@@ -319,3 +319,6 @@ body.uiSearchOn #reader>.bar:last-child{display:flex!important}
 /* ---------- تمرير نضيف ---------- */
 #viewport::-webkit-scrollbar,#assistant::-webkit-scrollbar{width:6px}
 #viewport::-webkit-scrollbar-thumb,#assistant::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 38%,transparent);border-radius:999px}
+
+/* شريط أدوات القارئ ملك القراءة بس: ما يطفوش على المكتبة ولوحة المذاكرة */
+body:not(.reading) #uiDock{display:none !important}
