@@ -15,6 +15,7 @@
   #stHint button{border:0;border-radius:9px;padding:7px 11px;font:700 12.5px var(--font,system-ui);background:rgba(255,255,255,.16);color:#fff}
   body.stPick .textLayer,body.stPick .textLayer *{user-select:text !important;-webkit-user-select:text !important;pointer-events:auto !important}
   body.stPick #sheet,body.stPick .cp{cursor:text}
+  body.stPick .textLayer{touch-action:none !important}
   body.stPick #context,body.stPick #annBar{display:none !important}
   #stHint button.primary{background:var(--accent,#315de7);color:#fff}
   #stOut{position:fixed;z-index:125;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-height:52vh;display:none;
@@ -115,11 +116,8 @@
     down = {x: ev.clientX, y: ev.clientY};
     ev.stopPropagation();
   }, true);
-  document.addEventListener('pointerup', ev => {
+  function finish(a, b) {
     if (!arming || !down) return;
-    if (!ev.target.closest || !ev.target.closest('.textLayer')) { down = null; return; }
-    ev.stopPropagation();
-    const a = down, b = {x: ev.clientX, y: ev.clientY};
     down = null;
     const txt = pickSelection(a, b);
     if (txt) {
@@ -127,8 +125,27 @@
       last = txt;
       timer = setTimeout(() => { if (arming && selText() === txt) translatePicked(txt); }, 900);
     }
+  }
+  document.addEventListener('pointermove', ev => {
+    if (!arming || !down) return;
+    down.last = {x: ev.clientX, y: ev.clientY};
   }, true);
-
+  document.addEventListener('pointerup', ev => {
+    if (!arming || !down) return;
+    if (!ev.target.closest || !ev.target.closest('.textLayer')) { down = null; return; }
+    ev.stopPropagation();
+    finish(down, {x: ev.clientX, y: ev.clientY});
+  }, true);
+  /* الموبايل بيبعت pointercancel بدل pointerup لما الإصبع يتحرك — بنكمّل من آخر نقطة */
+  document.addEventListener('pointercancel', ev => {
+    if (!arming || !down) return;
+    finish(down, down.last || down);
+  }, true);
+  document.addEventListener('touchend', ev => {
+    if (!arming || !down) return;
+    const t = ev.changedTouches && ev.changedTouches[0];
+    finish(down, t ? {x: t.clientX, y: t.clientY} : (down.last || down));
+  }, true);
   document.addEventListener('selectionchange', () => {
     if (!arming) return;
     const t = selText();
