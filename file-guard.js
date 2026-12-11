@@ -61,6 +61,7 @@
     .then(() => load('selection-bar.js'))
     .then(() => load('page-scrubber.js'))
     .then(() => load('ink-plus.js'))
+    .then(() => load('update-prompt.js'))
     .then(() => load('continue-reading.js'))
     .then(() => load('folders.js'))
     .then(() => load('compress.js'))
