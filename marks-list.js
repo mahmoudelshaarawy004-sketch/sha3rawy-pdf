@@ -287,7 +287,7 @@
       const name = k.slice(4).split(':')[0];
       const list = read(k, []);
       if (!list || !list.length) continue;
-      out.push({name, list});
+      out.push({name, list, id: k.slice(4)});
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -371,6 +371,20 @@
     } catch (e) {}
     return q.toLowerCase().replace(/\s+/g, ' ').trim();
   }
+
+  /* كام صفحة فيها رسم بالقلم في الملف ده */
+  function inkPagesOf(id) {
+    if (!id) return 0;
+    const pre = 'ink:' + id + ':';
+    let n = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      if (!k.startsWith(pre)) continue;
+      try { if ((JSON.parse(localStorage.getItem(k)) || []).length) n++; } catch (e) {}
+    }
+    return n;
+  }
+
   function studySection() {
     const wasFocused = !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('smSearch'));
     const panel = $('studyPanel');
@@ -449,13 +463,23 @@
       nm.textContent = g.name.replace(/\.[^.]+$/, '');
       const cnt = document.createElement('i');
       cnt.textContent = g.list.length;
+      const inkN = inkPagesOf(g.id);
+      let inkChip = null;
+      if (inkN) {
+        inkChip = document.createElement('span');
+        inkChip.className = 'smInk';
+        inkChip.textContent = '✎ ' + inkN;
+        inkChip.title = 'صفحات فيها رسم بالقلم';
+      }
       const sh = document.createElement('button');
       sh.type = 'button';
       sh.className = 'smShare';
       sh.textContent = '⤴';
       sh.title = 'شارك علامات الملف ده كنص';
       sh.onclick = ev => { ev.stopPropagation(); shareAll(g.name, g.list); };
-      head.append(nm, cnt, sh);
+      head.append(nm, cnt);
+      if (inkChip) head.append(inkChip);
+      head.append(sh);
       list.append(head);
       const sorted = [...g.list].sort((a, b) => (a.page || 1) - (b.page || 1));
       sorted.forEach(m => {
@@ -583,6 +607,7 @@
   #smList .smFile{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;color:var(--muted);padding:8px 4px 2px}
   #smList .smFile .smFn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #smList .smFile i{font-style:normal;background:var(--bg,#eef1f7);border-radius:999px;padding:1px 7px;font-size:11px}
+  #smList .smInk{font-style:normal;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);border-radius:999px;padding:1px 7px;font-size:11px;font-weight:700}
   #smList .smShare{border:0;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);font-size:11.5px;font-weight:700;border-radius:999px;padding:4px 10px}
   #smList .smBar{display:flex;align-items:center;gap:8px;padding:2px 2px 6px}
   #smList .smBar span{flex:1;font-size:11.5px;font-weight:700;color:var(--muted)}
