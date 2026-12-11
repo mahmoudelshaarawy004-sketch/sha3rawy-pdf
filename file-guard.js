@@ -30,5 +30,6 @@
   /* ملفات صغيرة منفصلة عشان التطبيق يفضل خفيف: الترجمة، المحوّل، وعارض الشرائح */
   load('translate-fix.js')
     .then(() => load('pptx-to-pdf.js'))
-    .then(() => load('pptx-slides.js'));
+    .then(() => load('pptx-slides.js'))
+    .then(() => load('annotations.js'));
 })();
