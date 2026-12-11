@@ -4,15 +4,15 @@
   const $ = id => document.getElementById(id);
   const css = document.createElement('style');
   css.textContent = `
-  #psRail{position:fixed;z-index:40;inset-inline-end:6px;top:50%;transform:translateY(-50%);
-    width:34px;height:min(52vh,420px);display:none;align-items:center;justify-content:center;touch-action:none}
+  #psRail{position:fixed;z-index:40;right:2px;left:auto;top:50%;transform:translateY(-50%);
+    width:40px;height:min(52vh,420px);display:none;align-items:center;justify-content:center;touch-action:none}
   body.reading #psRail{display:flex}
   body.reading.psHide #psRail{display:none}
   #psTrack{position:relative;width:6px;height:100%;border-radius:99px;background:rgba(49,93,231,.18)}
   #psFill{position:absolute;inset-inline:0;top:0;border-radius:99px;background:var(--accent,#315de7);height:0}
   #psThumb{position:absolute;inset-inline:-9px;top:0;width:24px;height:24px;border-radius:50%;background:#fff;
     border:2.5px solid var(--accent,#315de7);box-shadow:0 3px 10px rgba(16,24,40,.28);transform:translateY(-50%)}
-  #psCount{position:fixed;z-index:41;inset-inline-end:44px;top:50%;transform:translateY(-50%);
+  #psCount{position:fixed;z-index:41;right:46px;left:auto;top:50%;transform:translateY(-50%);
     background:var(--ink,#142638);color:#fff;border-radius:12px;padding:7px 11px;font:800 13px/1 var(--font,system-ui);
     display:none;box-shadow:0 8px 22px rgba(8,12,22,.28);white-space:nowrap;direction:ltr}
   body.reading #psCount{display:block}
@@ -50,7 +50,16 @@
     thumb.style.top = Math.round(pct * 100) + '%';
   }
 
-  let dragging = false, pending = 0;
+  let dragging = false, pending = 0, vraf = 0, vis = null;
+  function flushVis() {
+    vraf = 0;
+    if (!vis) return;
+    $('psNow').textContent = vis.page;
+    const p = Math.round(vis.pct * 100) + '%';
+    fill.style.height = p;
+    thumb.style.top = p;
+    vis = null;
+  }
   function jumpTo(clientY) {
     const s = total();
     if (!s) return;
@@ -58,14 +67,14 @@
     const pct = Math.max(0, Math.min(1, (clientY - r.top) / r.height));
     const page = Math.max(1, Math.min(s.all, Math.round(1 + pct * (s.all - 1))));
     if (page === s.page) return;
-    $('psNow').textContent = page;
-    fill.style.height = Math.round(pct * 100) + '%';
-    thumb.style.top = Math.round(pct * 100) + '%';
+    /* الرسم بـrAF مرة واحدة في الفريم، مش مع كل حركة صباع */
+    vis = {page, pct};
+    if (!vraf) vraf = requestAnimationFrame(flushVis);
     clearTimeout(pending);
     pending = setTimeout(() => {
       const j = $('pagejump');
       if (j) { j.value = String(page); j.dispatchEvent(new Event('change', {bubbles: true})); }
-    }, dragging ? 130 : 0);
+    }, dragging ? 170 : 0);
   }
 
   rail.addEventListener('pointerdown', ev => {
