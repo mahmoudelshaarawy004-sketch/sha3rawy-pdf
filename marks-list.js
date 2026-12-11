@@ -362,7 +362,17 @@
     } catch (e) { say('مش قادر أعمل الملخص'); }
   }
 
+  let smQuery = '';
+  function normText(t) {
+    let q = String(t || '');
+    try {
+      const ar = window.__sha3rawyAr;
+      if (ar && ar.unmangle) q = ar.unmangle(q);
+    } catch (e) {}
+    return q.toLowerCase().replace(/\s+/g, ' ').trim();
+  }
   function studySection() {
+    const wasFocused = !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('smSearch'));
     const panel = $('studyPanel');
     if (!panel) return;
     let sec = $('smSec');
@@ -400,6 +410,21 @@
     };
     bar.append(totTxt, allBtn);
     list.append(bar);
+    /* بحث في العلامات — بينفع لما الملف بيبقى فيه عشرات العلامات */
+    const rowsIdx = [];
+    let searchBox = null;
+    if (tot > 6) {
+      searchBox = document.createElement('input');
+      searchBox.type = 'search';
+      searchBox.className = 'smSearch';
+      searchBox.placeholder = 'دوّر في العلامات أو رقم صفحة…';
+      searchBox.setAttribute('aria-label', 'بحث في العلامات');
+      list.append(searchBox);
+    }
+    const noHit = document.createElement('div');
+    noHit.className = 'smNoHit';
+    noHit.textContent = 'مفيش علامة فيها الكلام ده';
+    noHit.hidden = true;
     groups.forEach(g => {
       const head = document.createElement('div');
       head.className = 'smFile';
@@ -463,8 +488,39 @@
         };
         row.append(main, pic);
         list.append(row);
+        rowsIdx.push({row, hay: normText((m.text || '') + ' ' + (m.note || '') + ' صفحة ' + (m.page || 1) + ' ' + (m.type || '') + ' ' + (m.note ? 'ملاحظة' : '')), head: head});
       });
     });
+    list.append(noHit);
+    if (searchBox) {
+      const apply = () => {
+        const q = normText(searchBox.value);
+        let shown = 0;
+        const seen = new Set();
+        const perHead = new Map();
+        rowsIdx.forEach(it => {
+          const ok = !q || it.hay.includes(q);
+          it.row.style.display = ok ? '' : 'none';
+          if (ok) { shown++; seen.add(it.head); perHead.set(it.head, (perHead.get(it.head) || 0) + 1); }
+        });
+        [...list.querySelectorAll('.smFile')].forEach(h => {
+          h.style.display = seen.has(h) ? '' : 'none';
+          const i = h.querySelector('i');
+          if (i) {
+            if (h.dataset.total === undefined) h.dataset.total = i.textContent;
+            i.textContent = q ? String(perHead.get(h) || 0) : h.dataset.total;
+          }
+        });
+        noHit.hidden = shown > 0;
+      };
+      searchBox.value = smQuery;
+      searchBox.addEventListener('input', () => { smQuery = searchBox.value; apply(); });
+      if (smQuery) apply();
+      if (wasFocused) {
+        searchBox.focus();
+        try { searchBox.setSelectionRange(searchBox.value.length, searchBox.value.length); } catch (e) {}
+      }
+    }
   }
   function mountStudy() {
     const nav = $('navStudy');
@@ -497,6 +553,8 @@
   #smList .smTop i{font-style:normal;font-size:11px;font-weight:700;color:var(--muted)}
   #smList .smSn{font-size:12px;color:var(--muted);line-height:1.5;max-height:2.9em;overflow:hidden}
   #smList .smPic{border:0;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);font-size:11.5px;font-weight:700;border-radius:11px;padding:0 11px;height:34px;flex-shrink:0}
+  #smList .smSearch{width:100%;border:1px solid var(--line,#dbe3ea);background:var(--surface,#fff);color:var(--ink);border-radius:11px;padding:9px 11px;font:inherit;font-size:12.5px;margin-bottom:2px}
+  #smList .smNoHit{font-size:12px;color:var(--muted);text-align:center;padding:14px 6px}
   #smList .smEmpty{border:1px dashed var(--line,#c9d4de);border-radius:14px;padding:18px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.6}
   `;
   document.head.append(css2);
