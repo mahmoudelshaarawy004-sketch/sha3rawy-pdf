@@ -1,4 +1,4 @@
-const CACHE = 'sha3rawy-study-v92';
+const CACHE = 'sha3rawy-study-v93';
 const SHELL = './sha3rawy-4.0.html';
 const PRECACHE = [
   './',
@@ -29,6 +29,7 @@ const PRECACHE = [
   './badge-jump.js',
   './mark-jump.js',
   './library-when.js',
+  './install-app.js',
   './continue-reading.js',
   './folders.js',
   './compress.js',
