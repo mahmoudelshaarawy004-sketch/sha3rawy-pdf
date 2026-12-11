@@ -57,6 +57,7 @@
     .then(() => load('library-when.js'))
     .then(() => load('install-app.js'))
     .then(() => load('page-edit.js'))
+    .then(() => load('select-translate.js'))
     .then(() => load('continue-reading.js'))
     .then(() => load('folders.js'))
     .then(() => load('compress.js'))
