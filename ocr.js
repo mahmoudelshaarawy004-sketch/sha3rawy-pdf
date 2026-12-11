@@ -135,11 +135,67 @@
     });
   }
 
+  /* صور التليفون بتطلع صغيرة وداكنة، فبنكبّرها ونحوّلها رمادي ونزوّد التباين
+     قبل القراءة — بيفرق كتير في دقة العربي */
+  function preprocess(src) {
+    const w = src.width || 0, h = src.height || 0;
+    if (!w || !h) return src;
+    const scale = Math.max(1, Math.min(3, 1100 / w));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * scale);
+    c.height = Math.round(h * scale);
+    const ctx = c.getContext('2d', {willReadFrequently: true});
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    try {
+      const img = ctx.getImageData(0, 0, c.width, c.height);
+      const d = img.data, n = d.length / 4;
+      const g = new Uint8ClampedArray(n);
+      let min = 255, max = 0;
+      for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+        const v = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+        g[j] = v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      const range = Math.max(1, max - min);
+      for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+        let v = (g[j] - min) * 255 / range;
+        v = v < 128 ? v * 0.82 : 255 - (255 - v) * 0.82;
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+    } catch (e) {}
+    return c;
+  }
+
   async function ocrCurrent(worker, pgOverride) {
     const canvas = $('canvas');
     if (!canvas) return '';
-    const out = await worker.recognize(canvas);
-    const text = String((out && out.data && out.data.text) || '').trim();
+    /* الأول على الصورة زي ما هي؛ لو النتيجة ضعيفة نعيدها على نسخة محسّنة
+       وناخد الأحسن — كده الصفحات النضيفة مش بتتأثر */
+    const first = await worker.recognize(canvas);
+    const confOf = r => (r && r.data && typeof r.data.confidence === 'number') ? r.data.confidence : 0;
+    const txtOf = r => String((r && r.data && r.data.text) || '').trim();
+    let best = first;
+    const t1 = txtOf(first), c1 = confOf(first);
+    const lang = pickLang();
+    const latin = (t1.match(/[A-Za-z]/g) || []).length;
+    /* عربي + حروف لاتينية غريبة في النص = قراءة غلط، نجرب النسخة المحسّنة */
+    const messy = lang !== 'eng' && latin > 3;
+    if (messy || c1 < 60 || t1.length < 25) {
+      try {
+        const second = await worker.recognize(preprocess(canvas));
+        const t2 = txtOf(second), c2 = confOf(second);
+        const latin2 = (t2.match(/[A-Za-z]/g) || []).length;
+        if (messy && latin2 < latin - 2) best = second;
+        else if (!messy && (c2 > c1 + 2 || t2.length > t1.length * 1.15)) best = second;
+        else if (messy && latin2 <= latin && c2 > c1 + 4) best = second;
+      } catch (e) {}
+    }
+    const text = txtOf(best);
     if (!text) return '';
     const pt = $('pagetext');
     if (pt) pt.value = text;
