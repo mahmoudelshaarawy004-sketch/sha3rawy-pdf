@@ -1,4 +1,12 @@
 (() => {
+  /* شكل حديث: ملف ستايل منفصل، بيتحمّل قبل أي حاجة تانية */
+  if (!document.querySelector('link[data-theme]')) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = './theme.css';
+    link.dataset.theme = '1';
+    (document.head || document.documentElement).append(link);
+  }
   const unsupported = 'الصيغة دي مش مدعومة هنا. افتح PDF أو ملف PowerPoint (pptx) بس.';
 
   const isPdf = f => /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf';
@@ -34,5 +42,6 @@
     .then(() => load('annotations.js'))
     .then(() => load('read-aloud.js'))
     .then(() => load('page-organise.js'))
-    .then(() => load('sign.js'));
+    .then(() => load('sign.js'))
+    .then(() => load('ui.js'));
 })();
