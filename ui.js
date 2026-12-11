@@ -190,8 +190,29 @@
     header.insertBefore(bar, header.firstChild);
   }
 
+  /* رسايل الحالة اللي لسه بالإنجليزي جوه التطبيق */
+  const STATUS_AR = {
+    'No results': 'مفيش نتايج في الملف ده',
+    'Loading…': 'بحمّل…',
+    'Loading...': 'بحمّل…',
+    'OCR loading…': 'بشغّل OCR…',
+    'OCR complete — verify text': 'خلص الـOCR — راجع النص'
+  };
+  function arabicStatus() {
+    const el = $('status');
+    if (!el) return;
+    const fix = () => {
+      const t = el.textContent;
+      const ar = STATUS_AR[t];
+      if (ar && t !== ar) el.textContent = ar;
+    };
+    fix();
+    new MutationObserver(fix).observe(el, {childList: true, characterData: true, subtree: true});
+  }
+
   function boot() {
     appBar();
+    arabicStatus();
     build();
     const head = document.querySelector('.readerhead');
     if (head) new MutationObserver(() => { if (!sheetOpen) build(); }).observe(head, {childList: true, subtree: true});
