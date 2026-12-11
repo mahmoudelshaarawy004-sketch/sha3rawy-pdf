@@ -1,4 +1,4 @@
-const CACHE = 'sha3rawy-study-v34';
+const CACHE = 'sha3rawy-study-v35';
 const SHELL = './sha3rawy-4.0.html';
 const PRECACHE = [
   './',
@@ -15,7 +15,8 @@ const PRECACHE = [
   './translate-fix.js',
   './pptx-slides.js',
   './annotations.js',
-  './read-aloud.js'
+  './read-aloud.js',
+  './page-organise.js'
 ];
 
 self.addEventListener('install', event => {
