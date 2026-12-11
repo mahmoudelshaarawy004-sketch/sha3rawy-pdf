@@ -36,6 +36,8 @@
     window.__ocrBusy = true;
     let worker = null;
     try {
+      const close = document.querySelector('#uiSheet .uiSheetClose');
+      if (close) close.click();
       say('بجهّز OCR…');
       await loadLib();
       const lang = pickLang();
