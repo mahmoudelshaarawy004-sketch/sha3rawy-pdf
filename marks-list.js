@@ -310,8 +310,17 @@
     }
     await sleep(400);
     const j = $('pagejump');
-    if (j && page) { j.value = String(page); j.dispatchEvent(new Event('change', {bubbles: true})); }
-    await sleep(700);
+    if (j && page) {
+      /* الملف ساعات لسه بيرندر لما بنطلب الصفحة، فالطلب بيتوه — بنكرر لحد ما توصل */
+      for (let i = 0; i < 12; i++) {
+        j.value = String(page);
+        j.dispatchEvent(new Event('change', {bubbles: true}));
+        await sleep(320);
+        const cur = Number((($('page') || {}).textContent || '').split('/')[0].trim()) || 0;
+        if (cur === page) break;
+      }
+    }
+    await sleep(500);
     return true;
   }
 
@@ -373,17 +382,20 @@
   }
 
   /* كام صفحة فيها رسم بالقلم في الملف ده */
-  function inkPagesOf(id) {
-    if (!id) return 0;
+  function inkPageList(id) {
+    const pages = [];
+    if (!id) return pages;
     const pre = 'ink:' + id + ':';
-    let n = 0;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || '';
       if (!k.startsWith(pre)) continue;
-      try { if ((JSON.parse(localStorage.getItem(k)) || []).length) n++; } catch (e) {}
+      const pg = Number(k.slice(pre.length));
+      if (!pg) continue;
+      try { if ((JSON.parse(localStorage.getItem(k)) || []).length) pages.push(pg); } catch (e) {}
     }
-    return n;
+    return pages.sort((a, b) => a - b);
   }
+  function inkPagesOf(id) { return inkPageList(id).length; }
 
   function studySection() {
     const wasFocused = !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('smSearch'));
@@ -469,7 +481,17 @@
         inkChip = document.createElement('span');
         inkChip.className = 'smInk';
         inkChip.textContent = '✎ ' + inkN;
-        inkChip.title = 'صفحات فيها رسم بالقلم';
+        inkChip.title = 'افتح أول صفحة فيها رسم بالقلم';
+        inkChip.setAttribute('role', 'button');
+        inkChip.onclick = async ev => {
+          ev.stopPropagation();
+          const pages = inkPageList(g.id);
+          if (!pages.length) return;
+          const s2 = $('status');
+          if (s2) s2.textContent = 'بفتح صفحة ' + pages[0] + '…';
+          const ok = await openFileAt(g.name, pages[0]);
+          if (!ok && s2) s2.textContent = 'مش لاقي الملف في المكتبة';
+        };
       }
       const sh = document.createElement('button');
       sh.type = 'button';
@@ -607,7 +629,7 @@
   #smList .smFile{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;color:var(--muted);padding:8px 4px 2px}
   #smList .smFile .smFn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #smList .smFile i{font-style:normal;background:var(--bg,#eef1f7);border-radius:999px;padding:1px 7px;font-size:11px}
-  #smList .smInk{font-style:normal;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);border-radius:999px;padding:1px 7px;font-size:11px;font-weight:700}
+  #smList .smInk{font-style:normal;cursor:pointer;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);border-radius:999px;padding:1px 7px;font-size:11px;font-weight:700}
   #smList .smShare{border:0;background:var(--accent-soft,#eef1f7);color:var(--accent,#315de7);font-size:11.5px;font-weight:700;border-radius:999px;padding:4px 10px}
   #smList .smBar{display:flex;align-items:center;gap:8px;padding:2px 2px 6px}
   #smList .smBar span{flex:1;font-size:11.5px;font-weight:700;color:var(--muted)}
