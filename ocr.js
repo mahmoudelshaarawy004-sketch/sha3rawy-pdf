@@ -115,7 +115,31 @@
 
   /* نص الحالة: بنجمع اللي بنعمله (صفحة كام) مع نسبة المحرّك */
   let phase = '';
-  const status = pct => say(phase ? phase + (pct ? ' · ' + pct + '%' : '') : (pct ? pct + '%' : ''));
+  const status = pct => {
+    say(phase ? phase + (pct ? ' · ' + pct + '%' : '') : (pct ? pct + '%' : ''));
+    updatePill();
+  };
+
+  /* شريط عائم بيبان طول ما الـOCR شغال: صفحة كام من كام + زرار إيقاف */
+  const pillCss = document.createElement('style');
+  pillCss.textContent = `#ocrPill{position:fixed;inset-inline:12px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:120;display:flex;align-items:center;gap:10px;
+    background:#142638;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 8px 24px rgba(16,24,40,.28);font:600 12.5px/1.2 system-ui}
+    #ocrPill .opT{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #ocrPill button{border:0;border-radius:10px;padding:8px 12px;font:inherit;font-weight:700;background:#fff;color:#142638}`;
+  document.head.append(pillCss);
+  function updatePill() {
+    let el = $('ocrPill');
+    if (!window.__ocrBusy) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'ocrPill';
+      el.innerHTML = '<span class="opT"></span><button type="button">إيقاف</button>';
+      el.querySelector('button').onclick = () => { window.__ocrStop = true; say('بوقف بعد الصفحة دي…'); };
+      document.body.append(el);
+    }
+    const t = el.querySelector('.opT');
+    if (t) t.textContent = phase || 'بجهّز OCR';
+  }
 
   function totalPages() {
     const m = /\d+\s*\/\s*(\d+)/.exec((($('page') || {}).textContent) || '');
@@ -316,13 +340,14 @@
     let worker = null;
     try {
       closeSheet();
+      updatePill();
       const start = pageNo() || 1;
       phase = 'بجهّز OCR';
       status(0);
       worker = await makeWorker();
       let done = 0;
       for (let pg = 1; pg <= total; pg++) {
-        if (window.__ocrStop) break;
+        if (window.__ocrStop || !document.body.classList.contains('reading')) { window.__ocrStop = true; break; }
         phase = 'صفحة ' + pg + ' من ' + total;
         status(0);
         await gotoPage(pg);
@@ -337,6 +362,7 @@
       window.__ocrBusy = false;
       window.__ocrStop = false;
       phase = '';
+      updatePill();
       try { if (worker) await worker.terminate(); } catch (e) {}
     }
   }
