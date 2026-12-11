@@ -31,12 +31,27 @@
   `;
   document.head.append(css);
 
-  const norm = s => String(s || '')
+  const norm = s => String(s || '').normalize('NFKC')
     .replace(/[\u064B-\u0652\u0670]/g, '')
     .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ـ/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .toLowerCase()
     .trim();
+
+  /* نص الـPDF العربي بيرجع حروف منفصلة ومقلوبة، فبنقارن كمان بالشكل المقلوب */
+  const flat = s => norm(s).replace(/\s+/g, '');
+  const rev = s => [...s].reverse().join('');
+  /* النص العربي المستخرج ناقص/مختلف شوية، فبنقارن كمان من غير أل التعريف وحروف المد */
+  const reduce = s => flat(s).replace(/^(ال)+/, '').replace(/[اويى]/g, '');
+  const matchFlat = (pageText, qFlat) => {
+    if (!qFlat) return false;
+    const f = flat(pageText);
+    if (f.includes(qFlat) || rev(f).includes(qFlat) || f.includes(rev(qFlat))) return true;
+    const qr = reduce(qFlat);
+    if (qr.length < 3) return false;
+    const fr = reduce(pageText);
+    return fr.includes(qr) || rev(fr).includes(qr);
+  };
 
   function db() {
     return new Promise((res, rej) => {
@@ -130,16 +145,20 @@
 
   function search(q, limit = 60) {
     const needle = norm(q);
+    const qFlat = flat(q);
     if (needle.length < 2 || !index) return [];
     const words = needle.split(' ').filter(w => w.length > 1);
     const hits = [];
     for (const f of index) {
       const nameN = norm(f.name);
-      if (nameN.includes(needle)) hits.push({name: f.name, page: 0, snippet: '', score: 100});
+      if (nameN.includes(needle) || flat(f.name).includes(qFlat) || rev(flat(f.name)).includes(qFlat)) {
+        hits.push({name: f.name, page: 0, snippet: '', score: 100});
+      }
       f.pages.forEach((txt, i) => {
         const n = norm(txt);
         if (!n) return;
         if (n.includes(needle)) { hits.push({name: f.name, page: i + 1, snippet: txt, score: 10}); return; }
+        if (matchFlat(txt, qFlat)) { hits.push({name: f.name, page: i + 1, snippet: txt, score: 9}); return; }
         if (words.length > 1 && words.every(w => n.includes(w))) hits.push({name: f.name, page: i + 1, snippet: txt, score: 6});
       });
       if (hits.length > limit * 4) break;
@@ -210,7 +229,12 @@
       top.append(pg);
     }
     b.append(top);
-    if (hit.snippet) b.append(mark(hit.snippet, q));
+    if (hit.snippet) {
+      /* لو النص المستخرج عربي مقلوب مش بنعرضه، بيبان مكسّر */
+      const raw = String(hit.snippet);
+      const shown = raw.toLowerCase().includes(String(q).trim().toLowerCase()) || /[A-Za-z]/.test(q);
+      if (shown) b.append(mark(hit.snippet, q));
+    }
     b.onclick = () => openAt(hit.name, hit.page);
     return b;
   }
@@ -252,6 +276,48 @@
     input.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 220); };
   }
 
+  /* البحث جوه الملف بالعربي: التطبيق بيقارن النص الخام، فبناخد البحث العربي بنفسنا */
+  async function pagesOf(name) {
+    const hit = (index || []).find(x => x.name === name);
+    if (hit) return hit.pages;
+    const files = await stored();
+    const rec = files.find(x => x.name === name);
+    if (!rec) return null;
+    let pages = cached(rec.id);
+    if (!pages) {
+      const buf = rec.data instanceof ArrayBuffer ? rec.data : new Uint8Array(rec.data).buffer;
+      pages = rec.kind === 'slides' ? await slidePages(buf) : await pdfPages(buf);
+      if (pages.length) keep(rec.id, pages);
+    }
+    return pages || [];
+  }
+
+  function arabicFind() {
+    const btn = $('find');
+    if (!btn || btn.dataset.lsFind) return;
+    btn.dataset.lsFind = '1';
+    const orig = btn.onclick;
+    btn.onclick = async ev => {
+      const box = $('search');
+      const q = box ? box.value.trim() : '';
+      if (!/[\u0600-\u06FF]/.test(q)) { if (orig) return orig.call(btn, ev); return; }
+      if (ev && ev.preventDefault) ev.preventDefault();
+      const say = t => { const s = $('status'); if (s) s.textContent = t; };
+      say('بدور…');
+      try {
+        const name = (($('title') || {}).textContent || '').trim();
+        const pages = await pagesOf(name);
+        if (!pages || !pages.length) { say('مفيش نتايج في الملف ده'); return; }
+        const qFlat = flat(q);
+        const i = pages.findIndex(t => matchFlat(t, qFlat));
+        if (i < 0) { say('مفيش نتايج في الملف ده'); return; }
+        const j = $('pagejump');
+        if (j) { j.value = String(i + 1); j.dispatchEvent(new Event('change', {bubbles: true})); }
+        say('لاقيته في صفحة ' + (i + 1));
+      } catch (e) { say('مش قادر أدوّر دلوقتي'); }
+    };
+  }
+
   function mount() {
     if ($('lsBtn')) return;
     const anchor = $('filter');
@@ -265,6 +331,7 @@
   }
 
   mount();
-  if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', mount);
-  window.__sha3rawyLibrarySearch = { build, search, panel };
+  arabicFind();
+  if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', () => { mount(); arabicFind(); });
+  window.__sha3rawyLibrarySearch = { build, search, panel, flat, rev, matchFlat, pagesOf };
 })();
