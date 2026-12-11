@@ -38,9 +38,13 @@
      وإلا بتتمسح خالص ومش بترجع تاني */
   let sheetMoved = [];
   function restoreSheet() {
-    const ink = document.querySelector('#reader > .inkbar');
-    if (!ink) { sheetMoved = []; return; }
-    sheetMoved.forEach(n => { try { if (n && n.parentNode !== ink) ink.append(n); } catch (e) {} });
+    sheetMoved.forEach(m => {
+      try {
+        if (!m || !m.node) return;
+        if (m.host && m.node.parentNode !== m.host) m.host.append(m.node);
+        if (m.wrap && m.wrap.parentNode) m.wrap.remove();
+      } catch (e) {}
+    });
     sheetMoved = [];
   }
 
@@ -111,7 +115,7 @@
         if ($('uiSheet')) { restoreSheet(); $('uiSheet').remove(); sheetOpen = false; return; }
         const grid = sheet('head');
         const rest = $('uiHeadRest');
-        if (rest) [...rest.children].forEach(b => grid.append(b));
+        if (rest) [...rest.children].forEach(b => { grid.append(b); sheetMoved.push({node: b, host: rest}); });
         if (!grid.children.length) grid.textContent = 'مفيش أدوات زيادة';
       };
       hbox.append(more);
@@ -157,12 +161,12 @@
             s.textContent = LABEL[b.id] || '';
             w.append(s);
             grid.append(w);
-            sheetMoved.push(w);
+            sheetMoved.push({node: b, host: ink, wrap: w});
             return;
           }
           label(b, LABEL[b.id] || '', b.id);
           grid.append(b);
-          sheetMoved.push(b);
+          sheetMoved.push({node: b, host: ink});
         });
         if (!grid.children.length) grid.textContent = 'مفيش أدوات زيادة';
       };
