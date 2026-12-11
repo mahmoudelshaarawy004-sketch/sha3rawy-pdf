@@ -49,6 +49,9 @@
   async function goTo(m) {
     const panel = $('mlPanel');
     if (panel) panel.remove();
+    /* نقفل قائمة التحديد والترجمة لو كانت مفتوحة */
+    const ctx = $('context'); if (ctx) ctx.hidden = true;
+    const pop = $('popup'); if (pop) pop.hidden = true;
     const j = $('pagejump');
     if (!j) return;
     j.value = String(m.page || 1);
@@ -135,13 +138,14 @@
     const {k, list} = marksOf(name);
     const el = document.createElement('div');
     el.id = 'mlPanel';
-    el.innerHTML = '<header><button type="button" id="mlClose">✕</button><span>العلامات والملاحظات</span><button type="button" id="mlShare" title="مشاركة العلامات">⤴</button></header><div id="mlList"></div>';
+    el.innerHTML = '<header><button type="button" id="mlClose">✕</button><span>العلامات والملاحظات</span><button type="button" id="mlShare" title="مشاركة العلامات">⤴</button><button type="button" id="mlWalk" title="مراجعة العلامات واحدة واحدة">▶</button></header><div id="mlList"></div>';
     document.body.append(el);
     const sub = document.createElement('small');
     sub.textContent = name || '';
     el.querySelector('header').append(sub);
     $('mlClose').onclick = () => el.remove();
     $('mlShare').onclick = () => shareAll(name, list);
+    $('mlWalk').onclick = () => startWalk(list);
     const cont = $('mlList');
     const sorted = [...list].sort((a, b) => (a.page || 1) - (b.page || 1));
     if (!sorted.length) cont.append(emptyBox());
@@ -190,6 +194,52 @@
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
       say('اتحفظت الملاحظات: ' + fileName);
     } catch (e) { say('مش قادر أشارك الملاحظات'); }
+  }
+
+  /* مراجعة العلامات واحدة واحدة: بيوديك لكل علامة بالترتيب وبينوّرها */
+  let walk = null;
+  function walkBar() {
+    let bar = $('mlWalkBar');
+    if (bar) return bar;
+    bar = document.createElement('div');
+    bar.id = 'mlWalkBar';
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:90;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface,#fff);border-top:1px solid #0001;box-shadow:0 -4px 16px #0002';
+    bar.innerHTML = '<button type="button" id="mlWalkPrev" style="border:0;border-radius:12px;padding:10px 14px;background:var(--accent-soft,#eef1f7);font-weight:700">السابق</button>' +
+      '<div style="flex:1;text-align:center;font:600 13px/1.3 system-ui"><span id="mlWalkNo"></span><small id="mlWalkTxt" style="display:block;color:#69758b;font-weight:600"></small></div>' +
+      '<button type="button" id="mlWalkNext" style="border:0;border-radius:12px;padding:10px 14px;background:var(--accent-soft,#eef1f7);font-weight:700">التالي</button>' +
+      '<button type="button" id="mlWalkEnd" style="border:0;border-radius:12px;padding:10px 12px;background:transparent;color:#69758b;font-weight:700">✕</button>';
+    document.body.append(bar);
+    $('mlWalkPrev').onclick = () => walkStep(-1);
+    $('mlWalkNext').onclick = () => walkStep(1);
+    $('mlWalkEnd').onclick = stopWalk;
+    return bar;
+  }
+
+  function stopWalk() {
+    walk = null;
+    const bar = $('mlWalkBar');
+    if (bar) bar.remove();
+  }
+
+  async function walkStep(d) {
+    if (!walk) return;
+    const n = walk.list.length;
+    walk.i = Math.max(0, Math.min(n - 1, walk.i + d));
+    const m = walk.list[walk.i];
+    const no = $('mlWalkNo'), txt = $('mlWalkTxt');
+    if (no) no.textContent = (walk.i + 1) + ' من ' + n + ' · صفحة ' + (m.page || 1);
+    if (txt) txt.textContent = (m.note ? 'ملاحظة: ' + m.note : (m.text ? '«' + m.text + '»' : ''));
+    await goTo(m);
+  }
+
+  function startWalk(list) {
+    const sorted = [...(list || [])].sort((a, b) => (a.page || 1) - (b.page || 1));
+    if (!sorted.length) { const s = $('status'); if (s) s.textContent = 'مفيش علامات في الملف ده'; return; }
+    const panel = $('mlPanel');
+    if (panel) panel.remove();
+    walk = { list: sorted, i: -1 };
+    walkBar();
+    walkStep(1);
   }
 
   function mount() {
