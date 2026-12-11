@@ -250,7 +250,7 @@
   /* النص العربي في الـPDF بيرجع حروف مقلوبة ومنفصلة، وبنعيد تركيب الكلمات منه */
   function unmangle(t) {
     const src = String(t || '');
-    if (!/[\u0600-\u06FF]/.test(src)) return src;
+    if (!/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(src)) return src;
     const isDigit = c => /[0-9\u0660-\u0669]/.test(c);
     const words = src.split(/\s{2,}/).map(w => {
       const chars = [...w.replace(/\s+/g, '')];
@@ -269,8 +269,54 @@
   }
   window.__sha3rawyAr = { unmangle };
 
+  /* في العربي كل حرف span لوحده، فالمتصفح مش بيلاقي حدود الكلمة؛ بنوسّع التحديد للكلمة */
+  function arabicWordSelect() {
+    if (window.__sha3rawyWordSel) return;
+    window.__sha3rawyWordSel = '1';
+    let timer = 0, lastAt = 0;
+    const gap = (a, b) => {
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      return Math.max(Math.max(rb.left - ra.right, ra.left - rb.right), Math.max(rb.top - ra.bottom, ra.top - rb.bottom));
+    };
+    const expand = () => {
+      if (Date.now() - lastAt < 400) return;
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return;
+      const r = sel.getRangeAt(0);
+      const txt = sel.toString();
+      if (!txt || !/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(txt)) return;
+      const node = r.commonAncestorContainer;
+      const host = node && (node.nodeType === 1 ? node : node.parentElement);
+      const layer = host && host.closest && host.closest('.textLayer');
+      if (!layer) return;
+      const spans = [...layer.querySelectorAll('span')].filter(x => x.textContent.trim());
+      if (spans.length < 2) return;
+      let a = -1, bEnd = -1;
+      spans.forEach((x, i) => { if (r.intersectsNode(x)) { if (a < 0) a = i; bEnd = i; } });
+      if (a < 0) return;
+      const H = spans[a].getBoundingClientRect().height || 12;
+      const lim = Math.min(3, Math.max(2.2, H * 0.18));
+      let g = 0;
+      while (a > 0 && g++ < 16 && gap(spans[a - 1], spans[a]) < lim) a--;
+      g = 0;
+      while (bEnd < spans.length - 1 && g++ < 16 && gap(spans[bEnd], spans[bEnd + 1]) < lim) bEnd++;
+      const nr = document.createRange();
+      nr.setStart(spans[a], 0);
+      nr.setEnd(spans[bEnd], spans[bEnd].childNodes.length || 0);
+      if (nr.toString().length <= txt.length) return;
+      lastAt = Date.now();
+      sel.removeAllRanges();
+      sel.addRange(nr);
+    };
+    document.addEventListener('selectionchange', () => {
+      clearTimeout(timer);
+      timer = setTimeout(expand, 130);
+    });
+  }
+
   function boot() {
     fileGuard();
+    arabicWordSelect();
     appBar();
     arabicStatus();
     build();
