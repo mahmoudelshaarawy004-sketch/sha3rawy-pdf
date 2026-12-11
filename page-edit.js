@@ -392,7 +392,7 @@
       await page.render({canvasContext: ctx, viewport: vp}).promise;
       const objs = read('ed:' + fileId + ':' + p, []);
       if (objs.length) drawOverlays(ctx, objs, c.width, c.height);
-      const data = c.toDataURL('image/png');
+      const data = c.toDataURL('image/jpeg', 0.86);
       if (!first) {
         first = {w: vp1.width / 72, h: vp1.height / 72};
         pptx.defineLayout({name: 'SHA3RAWY', width: first.w, height: first.h});
