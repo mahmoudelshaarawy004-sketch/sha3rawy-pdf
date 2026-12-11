@@ -1,4 +1,4 @@
-const CACHE = 'sha3rawy-study-v95';
+const CACHE = 'sha3rawy-study-v96';
 const SHELL = './sha3rawy-4.0.html';
 const PRECACHE = [
   './',
@@ -31,6 +31,7 @@ const PRECACHE = [
   './library-when.js',
   './install-app.js',
   './page-edit.js',
+  './select-translate.js',
   './continue-reading.js',
   './folders.js',
   './compress.js',
