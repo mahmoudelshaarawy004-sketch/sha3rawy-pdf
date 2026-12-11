@@ -36,7 +36,7 @@
     if (!document.body) return null;
     var css = document.createElement('style');
     css.textContent = [
-      '#trxPanel{position:fixed;left:8px;right:8px;bottom:8px;z-index:80;max-height:62vh;display:flex;flex-direction:column;',
+      '#trxPanel{position:fixed;left:8px;right:8px;bottom:16px;z-index:80;max-height:58vh;display:flex;flex-direction:column;',
       'background:#fff;color:#17243b;border:1px solid #8893aa45;border-radius:18px;box-shadow:0 18px 50px #11152b40;',
       'font-family:system-ui,-apple-system,"Segoe UI",sans-serif;direction:rtl;overflow:hidden}',
       '#trxPanel[hidden]{display:none}',
@@ -45,7 +45,7 @@
       '#trxPanel .trxHead span{display:flex;gap:6px}',
       '#trxPanel button{border:1px solid #d5dbe8;background:#f5f7fb;color:#17243b;border-radius:10px;padding:6px 12px;font-size:13px;font-family:inherit}',
       '#trxPanel .trxBody{padding:12px 14px;overflow:auto;white-space:pre-wrap;word-break:break-word;line-height:1.75;font-size:15px}',
-      '#trxPanel .trxNote{padding:0 14px 10px;font-size:12px;color:#64748b;line-height:1.6}',
+      '#trxPanel .trxNote{padding:0 14px 14px;font-size:12px;color:#64748b;line-height:1.6}',
       '#trxPanel.trxErr .trxBody{color:#a3341f}'
     ].join('');
     var root = document.createElement('div');
