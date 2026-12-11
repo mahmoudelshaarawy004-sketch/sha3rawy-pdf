@@ -85,10 +85,14 @@
   }
 
   /* النص العربي بيطلع مقلوب ومفصول، فبنعيد تركيبه قبل القراءة */
+  const looksMangled = t => /[\uFE70-\uFEFF]/.test(t) ||
+    ((t || '').match(/\s/g) || []).length > (t || '').replace(/\s/g, '').length * 0.5;
   const readable = t => {
     try {
       const ar = window.__sha3rawyAr;
-      if (ar && ar.unmangle && /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t || '')) return ar.unmangle(t);
+      if (ar && ar.unmangle && /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t || '') && looksMangled(t)) {
+        return ar.unmangle(t);
+      }
     } catch (e) {}
     return t;
   };
