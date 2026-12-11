@@ -108,7 +108,7 @@
       let q = String(m.text);
       try {
         const ar = window.__sha3rawyAr;
-        if (ar && ar.unmangle && /[\u0600-\u06FF]/.test(q)) q = ar.unmangle(q);
+        if (ar && ar.unmangle && /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(q)) q = ar.unmangle(q);
       } catch (e) {}
       sn.textContent = '«' + q.slice(0, 160) + '»';
       row.append(sn);
