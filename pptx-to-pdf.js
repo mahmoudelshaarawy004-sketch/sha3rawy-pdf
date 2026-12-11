@@ -91,6 +91,18 @@
     return v === null || v === undefined || v === '' ? dflt : +v;
   };
   const pt = emu => (+emu || 0) / EMU_PT;
+  const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+  const attrLocal = (el, name) => {
+    if (!el) return '';
+    for (const a of el.attributes) if (a.localName === name) return a.value;
+    return '';
+  };
+  /* كل النصوص (a:t) اللي جوه عنصر، عشان أي حاجة مش قادرين نرسمها تطلع كلام مش صفحة فاضية */
+  const textsIn = el => (el ? [...el.getElementsByTagNameNS(A_NS, 't')] : [])
+    .map(t => (t.textContent || '').trim()).filter(Boolean);
+  /* نفس الحكاية بس لأي مساحة أسماء: ملفات Word وExcel المضمّنة */
+  const textsAny = el => (el ? [...el.getElementsByTagNameNS('*', 't')] : [])
+    .map(t => (t.textContent || '').trim()).filter(Boolean);
 
   /* ---------------- ألوان ---------------- */
   const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
@@ -467,7 +479,8 @@
     try {
       const bytes = await readBinary(zip, path);
       const type = /\.png$/i.test(path) ? 'image/png' : /\.jpe?g$/i.test(path) ? 'image/jpeg'
-        : /\.gif$/i.test(path) ? 'image/gif' : /\.bmp$/i.test(path) ? 'image/bmp' : '';
+        : /\.gif$/i.test(path) ? 'image/gif' : /\.bmp$/i.test(path) ? 'image/bmp'
+        : /\.svg$/i.test(path) ? 'image/svg+xml' : '';
       if (bytes && type) bmp = await createImageBitmap(new Blob([bytes], {type}));
     } catch (e) { bmp = null; }
     imgCache.set(path, bmp);
@@ -532,6 +545,34 @@
     ctx.lineTo(x, y + rr);
     ctx.quadraticCurveTo(x, y, x + rr, y);
     ctx.closePath();
+  }
+
+  /* مسار حر (custGeom): الـ SmartArt والخطوط بتتكتب كده */
+  function custGeomPath(ctx, el, rect) {
+    const cg = kid(kid(el, 'spPr'), 'custGeom');
+    const paths = kids(kid(cg, 'pathLst'), 'path');
+    if (!paths.length) return false;
+    ctx.beginPath();
+    for (const p of paths) {
+      const pw = num(p, 'w', 0), ph = num(p, 'h', 0);
+      const sx = pw ? rect.w / pw : 1, sy = ph ? rect.h / ph : 1;
+      const X = v => rect.x + v * sx, Y = v => rect.y + v * sy;
+      for (const c of p.children) {
+        const t = c.localName;
+        const pts = kids(c, 'pt');
+        const px = i => num(pts[i], 'x', 0), py = i => num(pts[i], 'y', 0);
+        if (t === 'moveTo' && pts[0]) ctx.moveTo(X(px(0)), Y(py(0)));
+        else if (t === 'lnTo' && pts[0]) ctx.lineTo(X(px(0)), Y(py(0)));
+        else if (t === 'cubicBezTo' && pts.length >= 3) {
+          ctx.bezierCurveTo(X(px(0)), Y(py(0)), X(px(1)), Y(py(1)), X(px(2)), Y(py(2)));
+        } else if (t === 'quadBezTo' && pts.length >= 2) {
+          ctx.quadraticCurveTo(X(px(0)), Y(py(0)), X(px(1)), Y(py(1)));
+        } else if (t === 'arcTo' && pts.length >= 2) {
+          ctx.lineTo(X(px(1)), Y(py(1)));
+        } else if (t === 'close') ctx.closePath();
+      }
+    }
+    return true;
   }
 
   function pathFor(ctx, rect, prst) {
@@ -702,13 +743,20 @@
 
   function drawTextBox(ctx, el, rect, ctxSlide, opts) {
     const txBody = kid(el, 'txBody');
-    if (!txBody) return;
+    if (!txBody) return false;
     const bp = bodyProps(txBody);
-    const style = (opts && opts.style) || styleChain(el, ctxSlide);
+    let style = (opts && opts.style) || styleChain(el, ctxSlide);
+    if (opts && opts.color) {
+      const base = style;
+      style = lvl => {
+        const st = base(lvl);
+        return st.color ? st : Object.assign({}, st, {color: opts.color});
+      };
+    }
     if (opts && opts.anchor) bp.anchor = opts.anchor;
     if (opts && opts.ins) bp.ins = opts.ins;
     const paras = parseParas(txBody, style, ctxSlide.theme);
-    if (!paras.length) return;
+    if (!paras.length) return false;
     const boxLeft = rect.x + bp.ins.l;
     const boxTop = rect.y + bp.ins.t;
     const boxW = Math.max(2, rect.w - bp.ins.l - bp.ins.r);
@@ -745,6 +793,7 @@
       drawTextLine(ctx, item, y, left, width, scale);
       y += item.lh;
     }
+    return true;
   }
 
   /* ---------------- رسم العناصر ---------------- */
@@ -772,7 +821,8 @@
     let fill = fillOf(spPr, ctxSlide.theme);
     if (!fill && !phOf(el)) fill = themeFillFallback(el, ctxSlide);
     const line = lineOf(spPr, ctxSlide.theme);
-    if (prst === 'line') {
+    let drew = false;
+    if (prst === 'line' && !kid(spPr, 'custGeom')) {
       if (line) {
         ctx.strokeStyle = line.color;
         ctx.lineWidth = Math.max(0.4, line.width);
@@ -780,17 +830,21 @@
         ctx.moveTo(rect.x, rect.y);
         ctx.lineTo(rect.x + rect.w, rect.y + rect.h);
         ctx.stroke();
+        drew = true;
       }
     } else {
-      pathFor(ctx, rect, prst);
-      if (applyFill(ctx, fill, rect)) ctx.fill();
+      if (!custGeomPath(ctx, el, rect)) pathFor(ctx, rect, prst);
+      if (applyFill(ctx, fill, rect)) { ctx.fill(); drew = true; }
       if (line) {
         ctx.strokeStyle = line.color;
         ctx.lineWidth = Math.max(0.4, line.width);
         ctx.stroke();
+        drew = true;
       }
     }
-    drawTextBox(ctx, el, rect, ctxSlide);
+    const color = phOf(el) ? null : fontRefColor(el, ctxSlide.theme);
+    if (drawTextBox(ctx, el, rect, ctxSlide, {color})) drew = true;
+    if (drew) ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
   }
 
   async function drawPicture(ctx, el, rect, ctxSlide, zip) {
@@ -812,9 +866,19 @@
       const sw = Math.max(1, bmp.width * (1 - (sr ? sr.l + sr.r : 0)));
       const sh = Math.max(1, bmp.height * (1 - (sr ? sr.t + sr.b : 0)));
       ctx.drawImage(bmp, sx, sy, sw, sh, rect.x, rect.y, rect.w, rect.h);
-    } else if (line) {
-      ctx.fillStyle = '#eef2f8';
+    } else {
+      /* صيغة مش قابلة للرسم (EMF/WMF): بنسيب مكانها واضح بدل ما تختفي */
+      ctx.fillStyle = '#f5f7fb';
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = '#dbe3f0';
+      ctx.lineWidth = 0.6;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      if (rect.w > 40 && rect.h > 16) {
+        const tag = (path.match(/\.([a-z0-9]+)$/i) || [, ''])[1].toUpperCase();
+        drawCenteredLines(ctx, [tag], rect, {
+          size: Math.max(6, Math.min(11, rect.h * 0.2)), color: '#8593ad', bold: false, pad: 2
+        });
+      }
     }
     ctx.restore();
     if (line) {
@@ -823,6 +887,7 @@
       ctx.lineWidth = Math.max(0.4, line.width);
       ctx.stroke();
     }
+    if (bmp || line) ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
   }
 
   function arrowHead(ctx, x, y, angle, size, color) {
@@ -861,6 +926,7 @@
     const head = kid(ln, 'headEnd');
     if (tail && tail.getAttribute('type') && tail.getAttribute('type') !== 'none') arrowHead(ctx, b.x, b.y, angle, size, color);
     if (head && head.getAttribute('type') && head.getAttribute('type') !== 'none') arrowHead(ctx, a.x, a.y, angle + Math.PI, size, color);
+    ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
   }
 
   const tint = (hex, k) => {
@@ -919,6 +985,7 @@
       }
       y += rh;
     });
+    ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
   }
 
   async function drawItem(ctx, item, ctxSlide, zip) {
@@ -929,7 +996,7 @@
     if (rect.w === 0 && rect.h === 0) return;
     if (el.localName === 'pic') { await drawPicture(ctx, el, rect, ctxSlide, zip); return; }
     if (el.localName === 'cxnSp') { drawConnector(ctx, el, xf, tr, ctxSlide); return; }
-    if (el.localName === 'graphicFrame') { drawTable(ctx, el, rect, ctxSlide); return; }
+    if (el.localName === 'graphicFrame') { await drawGraphicFrame(ctx, el, rect, ctxSlide, zip); return; }
     const rot = xf.rot || 0;
     if (rot) {
       ctx.save();
@@ -942,6 +1009,494 @@
     } else {
       drawSp(ctx, el, rect, ctxSlide);
     }
+  }
+
+  /* ---------------- رسم نص بسيط بدون تنسيق (للاحتياطي وللشارتات) ---------------- */
+  function drawPlainLines(ctx, lines, rect, opts) {
+    if (!lines || !lines.length) return;
+    const pad = (opts && opts.pad) || 6;
+    const maxW = Math.max(12, rect.w - pad * 2);
+    const maxH = Math.max(9, rect.h - pad * 2);
+    let size = (opts && opts.size) || 16;
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.direction = 'ltr';
+    for (let guard = 0; guard < 40; guard++) {
+      ctx.font = fontStr({bold: !!(opts && opts.bold), italic: false}, size);
+      const wrapped = [];
+      for (const line of lines) {
+        let cur = '';
+        for (const w of String(line).split(/\s+/).filter(Boolean)) {
+          const cand = cur ? cur + ' ' + w : w;
+          if (cur && ctx.measureText(cand).width > maxW) { wrapped.push(cur); cur = w; }
+          else cur = cand;
+        }
+        if (cur) wrapped.push(cur);
+      }
+      const total = wrapped.length * size * 1.3;
+      if (total <= maxH || size <= 6.5) {
+        let y = rect.y + pad + size;
+        ctx.fillStyle = (opts && opts.color) || '#17243b';
+        for (const line of wrapped) {
+          if (y > rect.y + rect.h) break;
+          ctx.fillText(line, rect.x + pad, y);
+          y += size * 1.3;
+        }
+        break;
+      }
+      size *= 0.9;
+    }
+    ctx.restore();
+  }
+
+  /* نص في وسط الصندوق (صناديق الرسم البياني) */
+  function drawCenteredLines(ctx, lines, rect, opts) {
+    if (!lines || !lines.length) return;
+    const pad = (opts && opts.pad) || 4;
+    const maxW = Math.max(10, rect.w - pad * 2);
+    const maxH = Math.max(8, rect.h - pad * 2);
+    let size = (opts && opts.size) || 14;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.direction = 'ltr';
+    ctx.fillStyle = (opts && opts.color) || '#ffffff';
+    for (let guard = 0; guard < 30; guard++) {
+      ctx.font = fontStr({bold: !!(opts && opts.bold), italic: false}, size);
+      const wrapped = [];
+      for (const line of lines) {
+        let cur = '';
+        for (const w of String(line).split(/\s+/).filter(Boolean)) {
+          const cand = cur ? cur + ' ' + w : w;
+          if (cur && ctx.measureText(cand).width > maxW) { wrapped.push(cur); cur = w; }
+          else cur = cand;
+        }
+        if (cur) wrapped.push(cur);
+      }
+      const total = wrapped.length * size * 1.3;
+      if (total <= maxH || size <= 6) {
+        let y = rect.y + (rect.h - total) / 2 + size * 0.95;
+        for (const line of wrapped) {
+          ctx.fillText(line, rect.x + rect.w / 2, y);
+          y += size * 1.3;
+        }
+        break;
+      }
+      size *= 0.9;
+    }
+    ctx.restore();
+  }
+
+  /* نص ملف أوفيس مضمّن جوه الشريحة (Word / Excel / PowerPoint) */
+  async function embeddedText(zip, partPath) {
+    if (!partPath || !zip.index.has(partPath)) return [];
+    let bytes = null;
+    try { bytes = await readBinary(zip, partPath); } catch (e) { return []; }
+    if (!bytes || bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return [];
+    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    let inner = null;
+    try { inner = await openZip(buf); } catch (e) { return []; }
+    const names = [...inner.index.keys()];
+    try {
+      const docPart = names.find(n => /^word\/document\d*\.xml$/.test(n));
+      if (docPart) return textsAny(parseXml(await readText(inner, docPart)));
+      const shared = names.find(n => /^xl\/sharedStrings\.xml$/.test(n));
+      if (shared) return textsAny(parseXml(await readText(inner, shared)));
+      const sheet = names.find(n => /^xl\/worksheets\/sheet1\.xml$/.test(n));
+      if (sheet) {
+        const out = [];
+        for (const v of all(parseXml(await readText(inner, sheet)), 'v')) {
+          const t = (v.textContent || '').trim();
+          if (t) out.push(t);
+        }
+        return out;
+      }
+      const slidePart = names.find(n => /^ppt\/slides\/slide\d+\.xml$/.test(n));
+      if (slidePart) return textsAny(parseXml(await readText(inner, slidePart)));
+    } catch (e) {
+      return [];
+    }
+    return [];
+  }
+
+  function fontRefColor(el, theme) {
+    const ref = kid(kid(el, 'style'), 'fontRef');
+    return ref ? colorFrom(ref, theme) : null;
+  }
+
+  /* لو العنصر مش قابل للرسم: نطلع كلامه في صندوق، مش نسيب الصفحة فاضية */
+  function drawFallbackText(ctx, el, rect, ctxSlide, label) {
+    const texts = textsIn(el);
+    if (!texts.length && !label) return false;
+    const box = {
+      x: rect.x + 4, y: rect.y + 4,
+      w: Math.max(24, rect.w - 8), h: Math.max(18, rect.h - 8)
+    };
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#c9d3e4';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(box.x, box.y, box.w, box.h, 4);
+    else ctx.rect(box.x, box.y, box.w, box.h);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    const lines = label ? [label].concat(texts) : texts;
+    drawPlainLines(ctx, lines, box, {
+      size: Math.max(8, Math.min(20, Math.min(box.w, box.h) / 6)), bold: false
+    });
+    if (ctxSlide) ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
+    return true;
+  }
+
+  /* ---------------- SmartArt: الرسمة الجاهزة اللي PowerPoint بيحفظها ---------------- */
+  async function diagramParts(zip, el, ctxSlide) {
+    const relIds = all(el, 'relIds')[0];
+    const dm = attrLocal(relIds, 'dm');
+    const dataPath = dm ? relTarget(ctxSlide.rels, dm) : '';
+    const guess = dataPath ? dataPath.replace(/data(\d+)\.xml$/i, 'drawing$1.xml') : '';
+    const candidates = [];
+    if (dataPath) {
+      const dataRels = await readRels(zip, dataPath);
+      for (const r of dataRels.values()) {
+        if (/diagramDrawing$/i.test(r.type) || /\/drawing\d+\.xml$/i.test(r.target)) candidates.push(r.target);
+      }
+    }
+    for (const r of ctxSlide.rels.values()) {
+      if (/diagramDrawing$/i.test(r.type) || /diagrams\/drawing\d+\.xml$/i.test(r.target)) candidates.push(r.target);
+    }
+    if (guess) candidates.push(guess);
+    let drawingPath = '';
+    for (const c of candidates) {
+      if (!c || !zip.index.has(c) || !/drawing\d+\.xml$/i.test(c)) continue;
+      drawingPath = c;
+      if (c === guess) break;
+    }
+    return {dataPath, drawingPath};
+  }
+
+  /* إحداثيات الرسمة جوه إطار الرسم نفسه، فبنحطها في مكان الإطار */
+  function diagramTransform(tree, items, rect) {
+    const grpXf = kid(kid(tree, 'grpSpPr'), 'xfrm');
+    const chW = num(kid(grpXf, 'chExt'), 'cx', 0), chH = num(kid(grpXf, 'chExt'), 'cy', 0);
+    if (grpXf && chW > 0 && chH > 0) {
+      const s = Math.min(rect.w / (chW / EMU_PT), rect.h / (chH / EMU_PT));
+      const k = s / EMU_PT;
+      return {ax: k, ay: k, bx: rect.x - num(kid(grpXf, 'chOff'), 'x', 0) * k, by: rect.y - num(kid(grpXf, 'chOff'), 'y', 0) * k};
+    }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const item of items) {
+      const xf = xfrmOf(item.el);
+      if (!xf) continue;
+      minX = Math.min(minX, xf.x); minY = Math.min(minY, xf.y);
+      maxX = Math.max(maxX, xf.x + xf.w); maxY = Math.max(maxY, xf.y + xf.h);
+    }
+    const k0 = 1 / EMU_PT;
+    if (!isFinite(minX) || !isFinite(maxX)) return {ax: k0, ay: k0, bx: rect.x, by: rect.y};
+    const bw = (maxX - minX) / EMU_PT, bh = (maxY - minY) / EMU_PT;
+    if (bw <= rect.w * 1.06 && bh <= rect.h * 1.06) return {ax: k0, ay: k0, bx: rect.x, by: rect.y};
+    const s = Math.min(rect.w / bw, rect.h / bh);
+    const k = s / EMU_PT;
+    return {ax: k, ay: k, bx: rect.x - minX * k, by: rect.y - minY * k};
+  }
+
+  /* مفيش رسمة جاهزة: نرتّب نصوص الشجرة بنفسنا بدل صفحة فاضية */
+  async function diagramNodes(zip, dataPath) {
+    if (!dataPath || !zip.index.has(dataPath)) return [];
+    const model = all(parseXml(await readText(zip, dataPath)), 'dataModel')[0];
+    if (!model) return [];
+    const pts = new Map();
+    for (const pt of kids(kid(model, 'ptLst'), 'pt')) {
+      const id = pt.getAttribute('modelId');
+      if (!id) continue;
+      pts.set(id, {
+        id, type: pt.getAttribute('type') || 'node',
+        text: textsIn(kid(pt, 't') || pt).join(' ').trim(),
+        children: [], parent: null, depth: 0
+      });
+    }
+    for (const cxn of kids(kid(model, 'cxnLst'), 'cxn')) {
+      const src = pts.get(cxn.getAttribute('srcId')), dst = pts.get(cxn.getAttribute('destId'));
+      if (!src || !dst) continue;
+      if ((cxn.getAttribute('type') || 'parOf') !== 'parOf') continue;
+      dst.parent = src.id;
+      src.children.push(dst.id);
+    }
+    const skip = {parTrans: 1, sibTrans: 1, pres: 1, doc: 1};
+    let nodes = [...pts.values()].filter(p => p.text && !skip[p.type]);
+    if (!nodes.length) nodes = [...pts.values()].filter(p => p.text);
+    if (!nodes.length) return [];
+    const byId = new Map(nodes.map(n => [n.id, n]));
+    const order = [], seen = new Set();
+    const visit = (n, d) => {
+      if (!n || seen.has(n.id)) return;
+      seen.add(n.id);
+      n.depth = d;
+      order.push(n);
+      for (const c of n.children) visit(byId.get(c), d + 1);
+    };
+    visit(nodes.find(n => !n.parent || !byId.has(n.parent)) || nodes[0], 0);
+    for (const n of nodes) if (!seen.has(n.id)) { n.depth = 0; order.push(n); seen.add(n.id); }
+    return order;
+  }
+
+  function drawDiagramNodes(ctx, nodes, rect, ctxSlide) {
+    const accent = (ctxSlide.theme && ctxSlide.theme.accent1) || '#4472C4';
+    const depths = Math.max.apply(null, nodes.map(n => n.depth)) + 1;
+    const perRow = {}, placed = {}, centers = new Map();
+    for (const n of nodes) perRow[n.depth] = (perRow[n.depth] || 0) + 1;
+    const maxPerRow = Math.max.apply(null, Object.values(perRow));
+    const rowH = rect.h / depths;
+    const boxH = Math.max(12, Math.min(rowH * 0.6, rowH - 8));
+    const boxW = Math.max(24, Math.min((rect.w / maxPerRow) * 0.84, rect.w));
+    for (const n of nodes) {
+      const i = (placed[n.depth] = (placed[n.depth] || 0) + 1) - 1;
+      const colW = rect.w / perRow[n.depth];
+      centers.set(n.id, {
+        x: rect.x + colW * i + (colW - boxW) / 2,
+        y: rect.y + rowH * n.depth + (rowH - boxH) / 2,
+        w: boxW, h: boxH
+      });
+    }
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.2;
+    for (const n of nodes) {
+      const from = centers.get(n.parent), to = centers.get(n.id);
+      if (!from || !to) continue;
+      const fy = from.y + from.h, ty = to.y;
+      const mid = fy + (ty - fy) / 2;
+      ctx.beginPath();
+      ctx.moveTo(from.x + from.w / 2, fy);
+      ctx.lineTo(from.x + from.w / 2, mid);
+      ctx.lineTo(to.x + to.w / 2, mid);
+      ctx.lineTo(to.x + to.w / 2, ty);
+      ctx.stroke();
+    }
+    for (const n of nodes) {
+      const b = centers.get(n.id);
+      if (!b) continue;
+      pathFor(ctx, b, 'roundRect');
+      ctx.fillStyle = accent;
+      ctx.fill();
+      drawCenteredLines(ctx, [n.text], b, {
+        size: Math.max(7, Math.min(16, b.h * 0.34)), color: '#ffffff', bold: true, pad: 4
+      });
+    }
+    ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
+  }
+
+  async function drawDiagram(ctx, el, rect, ctxSlide, zip) {
+    const parts = await diagramParts(zip, el, ctxSlide);
+    if (parts.drawingPath) {
+      const tree = spTreeOf(parseXml(await readText(zip, parts.drawingPath)));
+      const items = tree ? walkShapes(tree, rootTransform(), []) : [];
+      if (items.length) {
+        const drawCtx = Object.assign({}, ctxSlide, {rels: await readRels(zip, parts.drawingPath)});
+        const tr = diagramTransform(tree, items, rect);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rect.x - 2, rect.y - 2, rect.w + 4, rect.h + 4);
+        ctx.clip();
+        for (const item of items) {
+          try {
+            await drawItem(ctx, Object.assign({}, item, {tr}), drawCtx, zip);
+          } catch (e) {
+            console.warn('sha3rawy: جزء من الرسمة ما اترسمش', e && e.message);
+          }
+        }
+        ctx.restore();
+        ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
+        return;
+      }
+    }
+    const nodes = await diagramNodes(zip, parts.dataPath);
+    if (nodes.length) { drawDiagramNodes(ctx, nodes, rect, ctxSlide); return; }
+    drawFallbackText(ctx, el, rect, ctxSlide);
+  }
+
+  /* ---------------- الشارتات ---------------- */
+  function cacheValues(refEl) {
+    const cache = kid(refEl, 'strCache') || kid(refEl, 'numCache');
+    if (!cache) return [];
+    const out = [];
+    for (const pt of kids(cache, 'pt')) {
+      const idx = num(pt, 'idx', out.length);
+      const v = kid(pt, 'v');
+      if (v) out[idx] = v.textContent || '';
+    }
+    return out.filter(v => v !== undefined && v !== null && v !== '');
+  }
+
+  async function readChart(zip, path) {
+    if (!path || !zip.index.has(path)) return null;
+    const doc = parseXml(await readText(zip, path));
+    const chartEl = all(doc, 'chart')[0];
+    if (!chartEl) return null;
+    const titleEl = kid(chartEl, 'title');
+    const title = titleEl ? textsIn(titleEl).join(' ') : '';
+    let group = null;
+    const plot = kid(chartEl, 'plotArea');
+    if (plot) for (const c of plot.children) {
+      if (/Chart$/.test(c.localName)) { group = c; break; }
+    }
+    if (!group) return {title, kind: '', series: []};
+    const series = [];
+    for (const s of kids(group, 'ser')) {
+      const name = cacheValues(kid(kid(s, 'tx'), 'strRef'))[0] || '';
+      const catRef = kid(s, 'cat');
+      const cats = cacheValues(kid(catRef, 'strRef'));
+      const catNums = cats.length ? cats : cacheValues(kid(catRef, 'numRef'));
+      const vals = cacheValues(kid(kid(s, 'val'), 'numRef')).map(Number).filter(v => isFinite(v));
+      if (vals.length) series.push({name, cats: catNums, vals});
+    }
+    return {title, kind: group.localName, series};
+  }
+
+  async function drawChart(ctx, el, rect, ctxSlide, zip) {
+    const chart = await readChart(zip, chartPathFor(el, ctxSlide));
+    if (!chart || !chart.series.length) { drawFallbackText(ctx, el, rect, ctxSlide); return; }
+    const theme = ctxSlide.theme || {};
+    const palette = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'];
+    const colorOf = i => theme['accent' + ((i % 6) + 1)] || palette[i % palette.length];
+    let top = rect.y + 4;
+    if (chart.title) {
+      const h = Math.max(12, rect.h * 0.11);
+      drawPlainLines(ctx, [chart.title], {x: rect.x + 4, y: top, w: rect.w - 8, h: h}, {
+        size: Math.max(9, Math.min(18, rect.h * 0.05)), bold: true, color: '#1f2a44', pad: 2
+      });
+      top += h;
+    }
+    const labelH = Math.max(11, rect.h * 0.08);
+    const leftGutter = Math.max(18, rect.w * 0.07);
+    const area = {
+      x: rect.x + leftGutter, y: top + 2,
+      w: Math.max(20, rect.w - leftGutter - 8),
+      h: Math.max(20, rect.y + rect.h - labelH - top - 6)
+    };
+    if (/pie|doughnut/i.test(chart.kind)) {
+      const ser = chart.series[0];
+      const vals = ser.vals.map(v => Math.abs(v));
+      const total = vals.reduce((a, b) => a + b, 0) || 1;
+      const r = Math.max(8, (Math.min(area.w, area.h) / 2) * 0.92);
+      const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
+      let ang = -Math.PI / 2;
+      vals.forEach((v, i) => {
+        const a2 = ang + (v / total) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, ang, a2);
+        ctx.closePath();
+        ctx.fillStyle = colorOf(i);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ang = a2;
+      });
+      if (/doughnut/i.test(chart.kind)) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      }
+      const legend = vals.map((v, i) => {
+        const label = ser.cats[i] || ser.name || '';
+        return label ? label + ' ' + Math.round((v / total) * 100) + '%' : '';
+      }).filter(Boolean);
+      if (legend.length) {
+        drawPlainLines(ctx, [legend.join('    ')], {x: rect.x + 4, y: rect.y + rect.h - labelH, w: rect.w - 8, h: labelH}, {
+          size: Math.max(6, Math.min(12, labelH * 0.62)), color: '#33415c', pad: 1
+        });
+      }
+      ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
+      return;
+    }
+    const cats = chart.series[0].cats || [];
+    const allVals = [];
+    for (const s of chart.series) for (const v of s.vals) allVals.push(v);
+    const maxV = Math.max.apply(null, allVals.concat([0]));
+    const minV = Math.min.apply(null, allVals.concat([0]));
+    const span = (maxV - minV) || 1;
+    const yOf = v => area.y + area.h - ((v - minV) / span) * area.h;
+    ctx.strokeStyle = '#9aa7bd';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(area.x, area.y);
+    ctx.lineTo(area.x, area.y + area.h);
+    ctx.lineTo(area.x + area.w, area.y + area.h);
+    ctx.stroke();
+    const count = Math.max(1, cats.length, Math.max.apply(null, chart.series.map(s => s.vals.length)));
+    const groupW = area.w / count;
+    if (/line/i.test(chart.kind)) {
+      chart.series.forEach((s, si) => {
+        ctx.beginPath();
+        s.vals.forEach((v, i) => {
+          const x = area.x + groupW * i + groupW / 2, y = yOf(v);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = colorOf(si);
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      });
+    } else {
+      const barW = Math.max(1.5, (groupW * 0.7) / chart.series.length);
+      chart.series.forEach((s, si) => {
+        s.vals.forEach((v, i) => {
+          const x = area.x + groupW * i + groupW * 0.15 + barW * si;
+          const y = yOf(Math.max(v, 0)), y0 = yOf(0);
+          ctx.fillStyle = colorOf(si);
+          ctx.fillRect(x, Math.min(y, y0), barW, Math.max(1, Math.abs(y0 - y)));
+        });
+      });
+    }
+    if (cats.length) {
+      drawPlainLines(ctx, [cats.join('    ')], {x: area.x, y: area.y + area.h + 2, w: area.w, h: labelH}, {
+        size: Math.max(6, Math.min(11, labelH * 0.6)), color: '#33415c', pad: 1
+      });
+    }
+    ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
+  }
+
+  function chartPathFor(el, ctxSlide) {
+    const id = attrLocal(all(el, 'chart')[0], 'id');
+    return id ? relTarget(ctxSlide.rels, id) : '';
+  }
+
+  /* ---------------- الإطارات الجرافيكية: جدول / SmartArt / شارت / كائن ---------------- */
+  async function drawGraphicFrame(ctx, el, rect, ctxSlide, zip) {
+    const gd = all(el, 'graphicData')[0];
+    const uri = gd ? (gd.getAttribute('uri') || '') : '';
+    if (all(el, 'tbl').length) { drawTable(ctx, el, rect, ctxSlide); return; }
+    if (all(el, 'relIds').length || /\/diagram$/i.test(uri)) { await drawDiagram(ctx, el, rect, ctxSlide, zip); return; }
+    if (all(el, 'chart').length || /\/chart$/i.test(uri)) { await drawChart(ctx, el, rect, ctxSlide, zip); return; }
+    /* كائن مضمّن أو أي حاجة تانية: لو فيه صورة معاينة نرسمها */
+    const pic = gd ? gd.getElementsByTagNameNS('*', 'pic')[0] : null;
+    if (pic) {
+      const blip = all(pic, 'blip')[0];
+      const path = blip ? relTarget(ctxSlide.rels, attrLocal(blip, 'embed')) : '';
+      const bmp = path ? await loadImage(zip, path) : null;
+      if (bmp) { await drawPicture(ctx, pic, rect, ctxSlide, zip); return; }
+    }
+    /* كائن مش قابل للرسم (Word/Excel/EMF): نطلع نص الملف المضمّن في مكانه */
+    const oleObj = all(el, 'oleObj')[0];
+    if (oleObj) {
+      const path = relTarget(ctxSlide.rels, attrLocal(oleObj, 'id'));
+      const texts = await embeddedText(zip, path);
+      if (texts.length) {
+        drawPlainLines(ctx, texts, rect, {size: Math.max(8, Math.min(18, rect.h / 5)), color: '#17243b', pad: 6});
+        ctxSlide.drawn = (ctxSlide.drawn || 0) + 1;
+        return;
+      }
+      const label = oleObj.getAttribute('name') || oleObj.getAttribute('progId') || '';
+      if (label) {
+        drawFallbackText(ctx, el, rect, ctxSlide, label);
+        return;
+      }
+    }
+    drawFallbackText(ctx, el, rect, ctxSlide);
   }
 
   /* ---------------- الخلفية ---------------- */
@@ -981,9 +1536,12 @@
     if (ctxSlide.master) layers.push(ctxSlide.master.spTree);
     if (ctxSlide.layout) layers.push(ctxSlide.layout.spTree);
     layers.push(own);
+    ctxSlide.drawn = 0;
+    let ownDrawn = 0;
     for (const tree of layers) {
       if (!tree) continue;
       const isOwn = tree === own;
+      const before = ctxSlide.drawn;
       for (const item of walkShapes(tree, tr, [])) {
         if (!isOwn && phOf(item.el)) continue;
         try {
@@ -991,6 +1549,13 @@
         } catch (e) {
           console.warn('sha3rawy: عنصر ما اترسمش', item.el.localName, e && e.message);
         }
+      }
+      if (isOwn) ownDrawn = ctxSlide.drawn - before;
+    }
+    /* آخر شبكة أمان: شريحة فيها كلام ومفيش ولا عنصر اترسم تطلع كلامها بدل ما تطلع فاضية */
+    if (!ownDrawn) {
+      if (textsIn(own).length) {
+        drawFallbackText(ctx, own, {x: W * 0.06, y: H * 0.1, w: W * 0.88, h: H * 0.8}, ctxSlide);
       }
     }
   }
