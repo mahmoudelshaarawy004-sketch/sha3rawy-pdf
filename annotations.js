@@ -5,7 +5,15 @@
   const KEY = id => 'ann:' + id;
   let fileId = null, lastName = '';
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
-  const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  /* لو ذاكرة المتصفح مليانة، لازم نقول للمستخدم بدل ما العلامة تختفي بصمت */
+  const write = (k, v) => {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) {
+      const st = document.getElementById('status');
+      if (st) st.textContent = 'الذاكرة مليانة — مش قادر أحفظ العلامة، فرّغ مساحة وجرّب تاني';
+      return false;
+    }
+  };
 
   const style = document.createElement('style');
   style.textContent = `
