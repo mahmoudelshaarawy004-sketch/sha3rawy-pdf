@@ -12,11 +12,21 @@
   #cards .teX:active{background:#ffd7d7;color:#b42318}
   #cards .teFlag{position:absolute;inset-inline-end:5px;top:6px;width:7px;height:7px;border-radius:50%;background:#f59e0b}
   #cards button.teOn{border-color:#f59e0b!important}
+  #teSum{display:none;align-items:center;gap:8px;margin:0 0 10px;padding:10px 12px;border-radius:14px;
+    background:color-mix(in srgb,var(--accent) 10%,var(--surface,#fff));border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line,#e4e8ef));
+    font-size:12.5px;font-weight:700;color:var(--ink)}
+  #teSum.on{display:flex}
+  #teSum span{flex:1;min-width:0}
+  #teSum button{border:0;border-radius:10px;padding:7px 12px;font-size:12px;font-weight:750;background:var(--accent,#315de7);color:#fff}
   #teToast{position:fixed;inset-inline:0;bottom:84px;margin:auto;width:max-content;max-width:80vw;z-index:95;background:#142334;color:#fff;
     font-size:12.5px;font-weight:650;padding:9px 14px;border-radius:999px;opacity:0;transform:translateY(8px);transition:opacity .18s,transform .18s;pointer-events:none}
   #teToast.on{opacity:1;transform:none}
   `;
   document.head.append(css);
+
+  const sum = document.createElement('div');
+  sum.id = 'teSum';
+  sum.innerHTML = '<span id="teSumTxt"></span><button id="teSumGo">ابدأ المراجعة</button>';
 
   const toast = document.createElement('div');
   toast.id = 'teToast';
@@ -43,6 +53,17 @@
     const host = $('cards');
     if (!host) return;
     const fl = new Set(flagged());
+    const panel = $('studyPanel');
+    if (panel && !$('teSum')) {
+      const h2 = panel.querySelector('h2');
+      if (h2 && h2.parentElement === panel) h2.after(sum); else panel.insertBefore(sum, panel.firstChild);
+    }
+    if ($('teSumTxt')) {
+      $('teSumTxt').textContent = fl.size
+        ? fl.size + (fl.size === 1 ? ' مصطلح محتاج مراجعة' : ' مصطلحات محتاجة مراجعة')
+        : '';
+      sum.classList.toggle('on', fl.size > 0);
+    }
     host.querySelectorAll('button').forEach(btn => {
       if (!btn.dataset.teTerm) {
         const t0 = (btn.textContent || '').trim();
@@ -78,6 +99,13 @@
   }
 
   window.addEventListener('click', e => {
+    const go = e.target && e.target.closest ? e.target.closest('#teSumGo') : null;
+    if (go) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const r = $('reviewStart');
+      if (r) r.click();
+      return;
+    }
     const x = e.target && e.target.closest ? e.target.closest('#cards .teX') : null;
     if (!x) return;
     e.preventDefault(); e.stopImmediatePropagation();
