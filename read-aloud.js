@@ -52,7 +52,8 @@
     b.innerHTML = !active || paused
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 8.5a4.5 4.5 0 0 1 0 7"/><path d="M19.5 6a8 8 0 0 1 0 12"/></svg>'
       : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>';
-    if (s) s.hidden = !active;
+    /* display مش hidden: قاعدة .readerhead button{display:grid} بتتغلب على [hidden] */
+    if (s) s.style.display = active ? '' : 'none';
   }
 
   function stop(msg) {
@@ -112,7 +113,7 @@
     const s = document.createElement('button');
     s.id = 'raStop';
     s.type = 'button';
-    s.hidden = true;
+    s.style.display = 'none';
     s.setAttribute('aria-label', 'إيقاف القراءة');
     s.title = 'إيقاف القراءة';
     s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg>';
