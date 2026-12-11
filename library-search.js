@@ -292,30 +292,46 @@
     return pages || [];
   }
 
+  async function arabicFindNow(q) {
+    const say = t => { const s = $('status'); if (s) s.textContent = t; };
+    say('بدور…');
+    try {
+      const name = (($('title') || {}).textContent || '').trim();
+      const pages = await pagesOf(name);
+      if (!pages || !pages.length) { say('مفيش نتايج في الملف ده'); return; }
+      const qFlat = flat(q);
+      const i = pages.findIndex(t => matchFlat(t, qFlat));
+      if (i < 0) { say('مفيش نتايج في الملف ده'); return; }
+      const j = $('pagejump');
+      if (j) { j.value = String(i + 1); j.dispatchEvent(new Event('change', {bubbles: true})); }
+      say('لاقيته في صفحة ' + (i + 1));
+    } catch (e) { say('مش قادر أدوّر دلوقتي'); }
+  }
+
+  /* التطبيق بيعيد ربط زرار البحث بعد فتح الملف، فبنمسك الضغطة قبلها من فوق */
   function arabicFind() {
-    const btn = $('find');
-    if (!btn || btn.dataset.lsFind) return;
-    btn.dataset.lsFind = '1';
-    const orig = btn.onclick;
-    btn.onclick = async ev => {
-      const box = $('search');
-      const q = box ? box.value.trim() : '';
-      if (!/[\u0600-\u06FF]/.test(q)) { if (orig) return orig.call(btn, ev); return; }
-      if (ev && ev.preventDefault) ev.preventDefault();
-      const say = t => { const s = $('status'); if (s) s.textContent = t; };
-      say('بدور…');
-      try {
-        const name = (($('title') || {}).textContent || '').trim();
-        const pages = await pagesOf(name);
-        if (!pages || !pages.length) { say('مفيش نتايج في الملف ده'); return; }
-        const qFlat = flat(q);
-        const i = pages.findIndex(t => matchFlat(t, qFlat));
-        if (i < 0) { say('مفيش نتايج في الملف ده'); return; }
-        const j = $('pagejump');
-        if (j) { j.value = String(i + 1); j.dispatchEvent(new Event('change', {bubbles: true})); }
-        say('لاقيته في صفحة ' + (i + 1));
-      } catch (e) { say('مش قادر أدوّر دلوقتي'); }
-    };
+    if (window.__sha3rawyAfHook) return;
+    window.__sha3rawyAfHook = '1';
+    const isAr = s => /[\u0600-\u06FF]/.test(s || '');
+    document.addEventListener('click', ev => {
+      const btn = ev.target && ev.target.closest && ev.target.closest('#find');
+      if (!btn) return;
+      const q = (($('search') || {}).value || '').trim();
+      if (!isAr(q)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      arabicFindNow(q);
+    }, true);
+    document.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter') return;
+      const t = ev.target;
+      if (!t || t.id !== 'search') return;
+      const q = (t.value || '').trim();
+      if (!isAr(q)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      arabicFindNow(q);
+    }, true);
   }
 
   function mount() {
@@ -330,14 +346,8 @@
     anchor.insertAdjacentElement('afterend', b);
   }
 
-  let afTries = 0;
-  const afTick = () => {
-    arabicFind();
-    const f = $('find');
-    if ((!f || !f.dataset.lsFind) && afTries++ < 20) setTimeout(afTick, 700);
-  };
   mount();
-  afTick();
-  if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', () => { mount(); afTick(); });
+  arabicFind();
+  if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', () => { mount(); arabicFind(); });
   window.__sha3rawyLibrarySearch = { build, search, panel, flat, rev, matchFlat, pagesOf };
 })();
