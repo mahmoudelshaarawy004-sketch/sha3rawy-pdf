@@ -427,6 +427,33 @@
     }, true);
   }
 
+
+  /* الحبر بيترسم في وضع الصفحة الواحدة بس (طبقة الرسم جوه ورقة الصفحة)،
+     فلما يفتح العرض المتصل ووراه رسم، بنقوله فين يرجع يشوفه */
+  function inkHint() {
+    if (window.__sha3rawyInkHint) return;
+    window.__sha3rawyInkHint = '1';
+    document.addEventListener('click', ev => {
+      const b = ev.target && ev.target.closest && ev.target.closest('#continuous');
+      if (!b) return;
+      setTimeout(() => {
+        const cont = document.getElementById('continuousPages');
+        if (!cont || !cont.classList.contains('on')) return;
+        const nm = ((document.getElementById('title') || {}).textContent || '').trim();
+        if (!nm) return;
+        let has = false;
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i) || '';
+          if (!k.startsWith('ink:' + nm + ':')) continue;
+          try { if ((JSON.parse(localStorage.getItem(k)) || []).length) { has = true; break; } } catch (e) {}
+        }
+        if (!has) return;
+        const s = document.getElementById('status');
+        if (s) s.textContent = 'رسمك بالقلم ظاهر في وضع الصفحة الواحدة — اضغط ▤ تاني ترجع للرسم';
+      }, 420);
+    }, true);
+  }
+
   function penHint() {
     document.addEventListener('click', e => {
       const t = e.target;
@@ -451,6 +478,7 @@
     savedTermTap();
     penHint();
     penInk();
+    inkHint();
     build();
     const head = document.querySelector('.readerhead');
     if (head) new MutationObserver(() => { if (!sheetOpen) build(); }).observe(head, {childList: true, subtree: true});
