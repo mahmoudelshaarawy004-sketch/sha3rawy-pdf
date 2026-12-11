@@ -157,7 +157,7 @@
       if (nameN.includes(needle) || flat(f.name).includes(qFlat) || rev(flat(f.name)).includes(qFlat)) {
         hits.push({name: f.name, page: 0, snippet: '', score: 100});
       }
-      f.pages.forEach((txt, i) => {
+      withOcr(f.id, f.pages).forEach((txt, i) => {
         const n = norm(txt);
         if (!n) return;
         if (n.includes(needle)) { hits.push({name: f.name, page: i + 1, snippet: txt, score: 10}); return; }
@@ -168,6 +168,13 @@
       if (hits.length > limit * 4) break;
     }
     return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+  }
+
+  /* نص الـOCR المحفوظ للصفحة: بيستخدم لو الصفحة الأصلية مفيهاش نص (سكان) */
+  function ocrText(id, pg) { try { return localStorage.getItem('ocr:' + id + ':' + pg) || ''; } catch (e) { return ''; } }
+  function withOcr(id, pages) {
+    if (!pages || !pages.length) return pages || [];
+    return pages.map((t, i) => ((t && String(t).trim().length > 3) ? t : (ocrText(id, i + 1) || t)));
   }
 
   function snippetAround(text, q) {
@@ -283,7 +290,7 @@
   /* البحث جوه الملف بالعربي: التطبيق بيقارن النص الخام، فبناخد البحث العربي بنفسنا */
   async function pagesOf(name) {
     const hit = (index || []).find(x => x.name === name);
-    if (hit) return hit.pages;
+    if (hit) return withOcr(hit.id, hit.pages);
     const files = await stored();
     const rec = files.find(x => x.name === name);
     if (!rec) return null;
@@ -293,7 +300,7 @@
       pages = rec.kind === 'slides' ? await slidePages(buf) : await pdfPages(buf);
       if (pages.length) keep(rec.id, pages);
     }
-    return pages || [];
+    return withOcr(rec.id, pages || []);
   }
 
   async function arabicFindNow(q) {
