@@ -1,4 +1,4 @@
-const CACHE = 'sha3rawy-study-v97';
+const CACHE = 'sha3rawy-study-v98';
 const SHELL = './sha3rawy-4.0.html';
 const PRECACHE = [
   './',
