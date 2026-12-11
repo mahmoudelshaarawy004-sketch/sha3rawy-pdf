@@ -383,7 +383,16 @@
   function setMode(m) {
     mode = mode === m ? '' : m;
     const ib = document.querySelector('.inkbar');
-    if (ib) ib.classList.toggle('uihidden', !mode);
+    if (ib) {
+      ib.classList.toggle('uihidden', !mode);
+      if (mode) {
+        /* الشريط لازم يبان فوق شريط الأدوات السفلي مش تحته */
+        const tb = $('draw') && $('draw').parentElement;
+        const tbH = tb ? tb.getBoundingClientRect().height : 76;
+        ib.style.bottom = Math.round(tbH + 22) + 'px';
+        ib.style.zIndex = '60';
+      }
+    }
     const c = ensureCanvas();
     if (c) c.classList.toggle('on', !!mode);
     $('draw') && $('draw').classList.toggle('primary', mode === 'pen');
