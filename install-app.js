@@ -117,6 +117,8 @@
         const res = await deferred.userChoice;
         deferred = null;
         if (res && res.outcome === 'accepted') { hide(true); return; }
+        /* لو قفل نافذة التثبيت بنفسه: الزرار يفضل مكانه عشان يقدر يجرب تاني */
+        return;
       } catch (e) { deferred = null; }
     }
     sheet();
