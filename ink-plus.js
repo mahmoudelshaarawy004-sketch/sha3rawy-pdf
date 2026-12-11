@@ -28,8 +28,8 @@
   #ipBar .sw.on{box-shadow:0 0 0 3px var(--accent,#315de7)}
   #ipBar small{font:700 11.5px var(--font,system-ui);color:var(--muted,#66738d);text-align:center}
   #color{display:none !important}
-  .ipCv{position:absolute!important;inset:auto!important;top:-3px!important;inset-inline-end:-3px!important;
-    width:22px!important;height:22px!important;min-width:22px!important;min-height:22px!important;max-width:22px!important;max-height:22px!important;
+  .ipCv{position:absolute!important;inset:auto!important;top:1px!important;inset-inline-end:1px!important;
+    width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;max-width:20px!important;max-height:20px!important;
     border-radius:50%!important;border:1.8px solid var(--accent,#315de7)!important;background:#fff!important;
     display:grid!important;place-items:center!important;padding:0!important;z-index:9!important;
     box-shadow:0 1px 4px rgba(16,24,40,.22)!important;line-height:0!important;overflow:visible!important}
