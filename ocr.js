@@ -380,6 +380,9 @@
     if (offeredFor === name) return;
     if (window.__ocrBusy) return;
     await new Promise(r => setTimeout(r, 1600));
+    /* ممكن يكون خرج من الملف قبل ما الورقة تظهر — منعرضهاش في المكتبة */
+    if (!document.body.classList.contains('reading')) return;
+    if ((($('title') || {}).textContent || '').trim() !== name) return;
     const txt = (($('pagetext') || {}).value || '').trim();
     if (txt.length > 20) return;
     const id = await fileId();
@@ -406,6 +409,24 @@
     document.body.append(box);
   }
 
+  /* لو خرج من الملف والورقة لسه مفتوحة، نقفلها ونرجّع الفرصة لو فتح الملف تاني */
+  function watchLeave() {
+    if (window.__ocrLeaveWatch) return;
+    window.__ocrLeaveWatch = true;
+    const check = () => {
+      const box = $('ocrOffer');
+      if (box && !document.body.classList.contains('reading')) {
+        box.remove();
+        offeredFor = '';
+      }
+    };
+    new MutationObserver(check).observe(document.body, {attributes: true, attributeFilter: ['class']});
+    document.addEventListener('click', e => {
+      const t = e.target;
+      if (t && t.closest && t.closest('#back')) setTimeout(check, 400);
+    }, true);
+  }
+
   /* نفس الورقة بتاخد نفس شكل ورقة الاختيار */
   const offerCss = document.createElement('style');
   offerCss.textContent = `#ocrOffer .ocrBox{width:100%;background:var(--surface,#fff);border-radius:20px 20px 0 0;padding:16px 16px 22px;display:grid;gap:10px;font:600 14px/1.2 system-ui}
@@ -419,5 +440,6 @@
   if (titleEl && titleEl.parentNode) new MutationObserver(() => { offerForScanned(); }).observe(titleEl, { childList: true, characterData: true, subtree: true });
 
   watchPage();
+  watchLeave();
   window.__sha3rawyOcr = { run, runAll, offerForScanned, _pp: { enhance: preprocess, binary: preprocessBinary } };
 })();
