@@ -34,7 +34,18 @@
     btn.append(s);
   }
 
+  /* الزراير بتتنقل جوه ورقة "المزيد"، فلازم ترجع مكانها قبل ما الورقة تتشال
+     وإلا بتتمسح خالص ومش بترجع تاني */
+  let sheetMoved = [];
+  function restoreSheet() {
+    const ink = document.querySelector('#reader > .inkbar');
+    if (!ink) { sheetMoved = []; return; }
+    sheetMoved.forEach(n => { try { if (n && n.parentNode !== ink) ink.append(n); } catch (e) {} });
+    sheetMoved = [];
+  }
+
   function sheet(kind) {
+    restoreSheet();
     let el = $('uiSheet');
     if (el) el.remove();
     el = document.createElement('div');
@@ -46,7 +57,7 @@
     close.type = 'button';
     close.className = 'uiSheetClose';
     close.textContent = 'إغلاق';
-    close.onclick = () => { el.remove(); sheetOpen = false; };
+    close.onclick = () => { restoreSheet(); el.remove(); sheetOpen = false; };
     el.append(grid, close);
     el.onclick = e => { if (e.target === el) close.onclick(); };
     document.body.append(el);
@@ -97,7 +108,7 @@
       more.setAttribute('aria-label', 'أدوات أكتر');
       more.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
       more.onclick = () => {
-        if ($('uiSheet')) { $('uiSheet').remove(); sheetOpen = false; return; }
+        if ($('uiSheet')) { restoreSheet(); $('uiSheet').remove(); sheetOpen = false; return; }
         const grid = sheet('head');
         const rest = $('uiHeadRest');
         if (rest) [...rest.children].forEach(b => grid.append(b));
@@ -146,10 +157,12 @@
             s.textContent = LABEL[b.id] || '';
             w.append(s);
             grid.append(w);
+            sheetMoved.push(w);
             return;
           }
           label(b, LABEL[b.id] || '', b.id);
           grid.append(b);
+          sheetMoved.push(b);
         });
         if (!grid.children.length) grid.textContent = 'مفيش أدوات زيادة';
       };
