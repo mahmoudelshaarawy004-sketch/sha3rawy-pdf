@@ -125,11 +125,14 @@
       b.onclick = async () => {
         close();
         try {
-          const r = (m.rects || []).reduce((a, c) => {
-            const x = Math.min(a[0], c[0]), y = Math.min(a[1], c[1]);
-            const x2 = Math.max(a[0] + a[2], c[0] + c[2]), y2 = Math.max(a[1] + a[3], c[1] + c[3]);
-            return [x, y, x2 - x, y2 - y];
-          }, [1, 1, 0, 0]);
+          /* حدود المنطقة = أصغر بداية وأكبر نهاية لكل المستطيلات */
+          const rs = m.rects || [];
+          if (!rs.length) throw new Error('مفيش منطقة معلّمة في الصفحة دي');
+          const x1 = Math.min(...rs.map(r => r[0]));
+          const y1 = Math.min(...rs.map(r => r[1]));
+          const x2 = Math.max(...rs.map(r => r[0] + r[2]));
+          const y2 = Math.max(...rs.map(r => r[1] + r[3]));
+          const r = [x1, y1, x2 - x1, y2 - y1];
           await share(r, 'مقطع-' + n);
         } catch (e) { const s = $('status'); if (s) s.textContent = e.message; }
       };
