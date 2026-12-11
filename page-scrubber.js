@@ -14,7 +14,7 @@
     border:2.5px solid var(--accent,#315de7);box-shadow:0 3px 10px rgba(16,24,40,.28);transform:translateY(-50%)}
   #psCount{position:fixed;z-index:41;inset-inline-end:44px;top:50%;transform:translateY(-50%);
     background:var(--ink,#142638);color:#fff;border-radius:12px;padding:7px 11px;font:800 13px/1 var(--font,system-ui);
-    display:none;box-shadow:0 8px 22px rgba(8,12,22,.28);white-space:nowrap}
+    display:none;box-shadow:0 8px 22px rgba(8,12,22,.28);white-space:nowrap;direction:ltr}
   body.reading #psCount{display:block}
   body.reading.psHide #psCount{display:none}
   #psCount small{font-weight:600;opacity:.75;font-size:11px}
