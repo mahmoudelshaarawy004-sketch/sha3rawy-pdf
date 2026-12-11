@@ -20,12 +20,12 @@
         const bits = k.slice(4).split(':');
         if (bits[0] !== name) continue;
         const strokes = read(k, []);
-        const p = Number(bits[1]);
+        const p = Number(bits[bits.length - 1]);
         if (p && Array.isArray(strokes) && strokes.length) pages.push(p);
       } else if (k.indexOf('note:') === 0) {
         const bits = k.slice(5).split(':');
         if (bits[0] !== name) continue;
-        const p = Number(bits[1]);
+        const p = Number(bits[bits.length - 1]);
         if (p && (localStorage.getItem(k) || '').trim()) pages.push(p);
       }
     }
