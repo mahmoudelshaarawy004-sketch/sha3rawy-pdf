@@ -210,7 +210,39 @@
     new MutationObserver(fix).observe(el, {childList: true, characterData: true, subtree: true});
   }
 
+  /* حماية: ملف PDF تالف أو صفحة HTML محفوظة باسم .pdf بتوقف المتصفح، فبنفحص الترويسة الأول */
+  function fileGuard() {
+    const readHead = async f => new Uint8Array(await f.slice(0, 8).arrayBuffer());
+    document.addEventListener('change', async ev => {
+      const inp = ev.target;
+      if (!inp || inp.id !== 'file' || inp.dataset.fgPass) return;
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      ev.stopPropagation();
+      let ok = true, why = '';
+      try {
+        const h = await readHead(f);
+        const sig = String.fromCharCode.apply(null, h);
+        if (/\.pdf$/i.test(f.name)) {
+          if (!sig.startsWith('%PDF-')) { ok = false; why = 'الملف ده مش PDF سليم — نزّله تاني وجرّب'; }
+        } else if (/\.pptx?$/i.test(f.name)) {
+          if (!(h[0] === 0x50 && h[1] === 0x4b)) { ok = false; why = 'ملف العرض ده مش سليم — نزّله تاني وجرّب'; }
+        }
+      } catch (e) { ok = true; }
+      if (!ok) {
+        const s = $('status');
+        if (s) s.textContent = why;
+        try { inp.value = ''; } catch (e) {}
+        return;
+      }
+      inp.dataset.fgPass = '1';
+      inp.dispatchEvent(new Event('change', {bubbles: true}));
+      setTimeout(() => { try { delete inp.dataset.fgPass; } catch (e) {} }, 0);
+    }, true);
+  }
+
   function boot() {
+    fileGuard();
     appBar();
     arabicStatus();
     build();
