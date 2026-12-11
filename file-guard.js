@@ -53,6 +53,8 @@
     .then(() => load('terms-edit.js'))
     .then(() => load('library-marked.js'))
     .then(() => load('badge-jump.js'))
+    .then(() => load('mark-jump.js'))
+    .then(() => load('library-when.js'))
     .then(() => load('continue-reading.js'))
     .then(() => load('folders.js'))
     .then(() => load('compress.js'))
