@@ -1,15 +1,13 @@
 /* OCR: بيقرا نص الصفحة اللي معندهاش نص (صورة أو سكان) ويكتبه في الصفحة
-   عشان البحث والقراءة يشتغلوا عليها. بيوريك نسبة التقدم. */
+   عشان البحث والقراءة يشتغلوا عليها. بيوريك نسبة التقدم.
+   الزرار نفسه هو زرار OCR اللي في ورقة "المزيد" — بنمسك الكليك قبل التطبيق
+   لأن هاندلر التطبيق مش بيشتغل خالص. */
 (() => {
   const $ = id => document.getElementById(id);
   const CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
   const AR = /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
   const LAT = /[A-Za-z]/;
   const say = t => { const s = $('status'); if (s) s.textContent = t; };
-
-  const css = document.createElement('style');
-  css.textContent = `#ocrBtn{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;border:0;background:var(--accent-soft,#eef1f7);color:var(--ink)}`;
-  document.head.append(css);
 
   function loadLib() {
     if (window.Tesseract) return Promise.resolve();
@@ -22,6 +20,8 @@
     });
   }
 
+  /* اللغة: عربي لو الصفحة فيها عربي، إنجليزي لو فيها لاتيني،
+     ولو مفيش نص خالص (سكان) بنجرب الاتنين. */
   function pickLang() {
     const t = ($('pagetext') && $('pagetext').value) || '';
     if (AR.test(t)) return 'ara';
@@ -65,22 +65,14 @@
     }
   }
 
-  function mount() {
-    if ($('ocrBtn')) return;
-    const host = $('uiHeadRest') || document.querySelector('#reader .readerhead');
-    if (!host) return;
-    const b = document.createElement('button');
-    b.id = 'ocrBtn';
-    b.type = 'button';
-    b.title = 'OCR — استخراج نص الصفحة';
-    b.setAttribute('aria-label', 'OCR');
-    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M4 8V5h4M20 8V5h-4M4 16v3h4M20 16v3h-4"/><path d="M8 12h8M8 15h5"/></svg>';
-    b.onclick = run;
-    host.insertBefore(b, host.firstChild);
-  }
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (!t.closest('#ocr')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    run();
+  }, true);
 
-  mount();
-  document.addEventListener('DOMContentLoaded', mount);
-  setTimeout(mount, 1700);
   window.__sha3rawyOcr = { run };
 })();
