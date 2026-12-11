@@ -3,6 +3,13 @@
 (() => {
   const $ = id => document.getElementById(id);
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const flagged = () => { const f = read('revNeed', []); return Array.isArray(f) ? f : []; };
+  function setFlag(term, on) {
+    const f = new Set(flagged());
+    if (on) f.add(term); else f.delete(term);
+    write('revNeed', [...f]);
+  }
 
   const css = document.createElement('style');
   css.textContent = `
@@ -155,12 +162,15 @@
   function grade(ok) {
     if (pos >= queue.length) return;
     seen++;
-    if (ok) knew++; else again.push(queue[pos]);
+    if (ok) { knew++; setFlag(queue[pos], false); }
+    else { again.push(queue[pos]); setFlag(queue[pos], true); }
     pos++;
     paint();
   }
   function open() {
-    queue = terms();
+    const all = terms();
+    const fl = new Set(flagged());
+    queue = all.filter(x => fl.has(x)).concat(all.filter(x => !fl.has(x)));
     pos = 0; knew = 0; again = []; seen = 0;
     if (shuffled) shuffle(queue);
     panel.classList.add('on');
