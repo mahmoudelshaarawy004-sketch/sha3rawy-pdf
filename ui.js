@@ -225,6 +225,12 @@
         const sig = String.fromCharCode.apply(null, h);
         if (/\.pdf$/i.test(f.name)) {
           if (!sig.startsWith('%PDF-')) { ok = false; why = 'الملف ده مش PDF سليم — نزّله تاني وجرّب'; }
+          else {
+            /* الملف الناقص (اتحمّل لنصه) بيقفل الصفحة، فبنشوف آخر الملف فيه علامة النهاية */
+            const tailBuf = new Uint8Array(await f.slice(Math.max(0, f.size - 32768)).arrayBuffer());
+            const tail = new TextDecoder('latin1').decode(tailBuf);
+            if (tail.indexOf('%%EOF') === -1) { ok = false; why = 'الملف ناقص أو مش سليم — نزّله تاني وجرّب'; }
+          }
         } else if (/\.pptx?$/i.test(f.name)) {
           if (!(h[0] === 0x50 && h[1] === 0x4b)) { ok = false; why = 'ملف العرض ده مش سليم — نزّله تاني وجرّب'; }
         }
