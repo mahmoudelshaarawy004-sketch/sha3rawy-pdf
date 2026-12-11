@@ -88,7 +88,7 @@
   const readable = t => {
     try {
       const ar = window.__sha3rawyAr;
-      if (ar && ar.unmangle && /[\u0600-\u06FF]/.test(t || '')) return ar.unmangle(t);
+      if (ar && ar.unmangle && /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t || '')) return ar.unmangle(t);
     } catch (e) {}
     return t;
   };
