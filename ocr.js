@@ -73,7 +73,13 @@
     const j = $('pagejump');
     return j && j.value ? +j.value : 0;
   }
-  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function put(k, v) {
+    try { localStorage.setItem(k, v); }
+    catch (e) {
+      const st = $('status');
+      if (st) st.textContent = 'النص اتقرا بس الذاكرة مليانة — مش قادر أحفظه مع الملف';
+    }
+  }
   function get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 
   /* نص محفوظ للصفحة اللي مفتوحة دلوقتي، لو الصفحة مفيهاش نص أصلي */
