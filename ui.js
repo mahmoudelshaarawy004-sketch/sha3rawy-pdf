@@ -364,12 +364,33 @@
     }, true);
   }
 
+  /* لوحة المذاكرة فيها كلام إنجليزي سايبه: العلامات وأرقام الصفحات */
+  function arabicStudy() {
+    const panel = $('studyPanel');
+    if (!panel) return;
+    const fix = () => {
+      panel.querySelectorAll('h2').forEach(h => {
+        const t = (h.textContent || '').trim();
+        if (t === 'Bookmarks') h.textContent = 'العلامات';
+      });
+      const rs = $('reviewStart');
+      if (rs && /Review/.test(rs.textContent || '')) rs.textContent = 'مراجعة';
+      panel.querySelectorAll('#bookmarks button').forEach(b => {
+        const m = /^Page\s+(\d+)$/.exec((b.textContent || '').trim());
+        if (m) b.textContent = 'صفحة ' + m[1];
+      });
+    };
+    fix();
+    new MutationObserver(fix).observe(panel, { childList: true, subtree: true, characterData: true });
+  }
+
   function boot() {
     fileGuard();
     arabicTermFix();
     arabicWordSelect();
     appBar();
     arabicStatus();
+    arabicStudy();
     build();
     const head = document.querySelector('.readerhead');
     if (head) new MutationObserver(() => { if (!sheetOpen) build(); }).observe(head, {childList: true, subtree: true});
