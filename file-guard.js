@@ -60,6 +60,7 @@
     .then(() => load('select-translate.js'))
     .then(() => load('selection-bar.js'))
     .then(() => load('page-scrubber.js'))
+    .then(() => load('ink-plus.js'))
     .then(() => load('continue-reading.js'))
     .then(() => load('folders.js'))
     .then(() => load('compress.js'))
