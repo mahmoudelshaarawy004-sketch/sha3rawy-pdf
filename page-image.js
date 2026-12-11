@@ -162,6 +162,37 @@
     return drawn;
   }
 
+
+  /* القلم بيرسم في وضع الصفحة الواحدة، فالصورة المصدّرة كانت بتطلع من غير الخطوط.
+     بنرسم نفس الخطوط على الصورة قبل ما نحفظها. */
+  async function paintInk(ctx, n, sx, sy, pw, ph) {
+    let rec = null;
+    try { rec = await fileRecord(); } catch (e) { rec = null; }
+    if (!rec || !rec.id) return 0;
+    let strokes = [];
+    try { strokes = JSON.parse(localStorage.getItem('ink:' + rec.id + ':' + n) || '[]') || []; } catch (e) { strokes = []; }
+    if (!strokes.length) return 0;
+    const W = ctx.canvas.width, H = ctx.canvas.height;
+    let drawn = 0;
+    for (const a of strokes) {
+      if (!a.points || !a.points.length) continue;
+      ctx.beginPath();
+      ctx.strokeStyle = a.color || '#1b2a3a';
+      ctx.globalAlpha = a.mode === 'highlight' ? 0.32 : 1;
+      ctx.lineWidth = Math.max(2, (a.mode === 'highlight' ? 15 : 2) * pw / 600);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      a.points.forEach((pt, i) => {
+        const x = pt[0] * pw - sx, y = pt[1] * ph - sy;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.stroke();
+      drawn++;
+    }
+    ctx.globalAlpha = 1;
+    return drawn;
+  }
+
   /* هل الصورة فاضية؟ (الصفحة لسه ما اترسمتش) */
   function isBlank(canvas) {
     const c = document.createElement('canvas');
@@ -196,6 +227,7 @@
     ctx.fillRect(0, 0, sw, sh);
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
     paint(ctx, n, sx, sy, src.width, src.height);
+    try { await paintInk(ctx, n, sx, sy, src.width, src.height); } catch (e) {}
     const blob = await new Promise(r => out.toBlob(r, 'image/png'));
     if (!blob) throw new Error('مش قادر أعمل الصورة');
     return {blob, width: sw, height: sh, blank: hi ? false : isBlank(out), hi: !!hi};
