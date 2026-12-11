@@ -27,6 +27,8 @@
     document.body.append(el);
   });
 
-  /* محوّل/عارض الشرائح: ملفات صغيرة منفصلة عشان التطبيق يفضل خفيف */
-  load('pptx-to-pdf.js').then(() => load('pptx-slides.js'));
+  /* ملفات صغيرة منفصلة عشان التطبيق يفضل خفيف: الترجمة، المحوّل، وعارض الشرائح */
+  load('translate-fix.js')
+    .then(() => load('pptx-to-pdf.js'))
+    .then(() => load('pptx-slides.js'));
 })();
