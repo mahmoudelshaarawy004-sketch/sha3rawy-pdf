@@ -8,6 +8,17 @@
   const RENDER_W = 1600;
   const EMU_PT = 12700;
   const FONT_STACK = '"Segoe UI","Noto Sans Arabic","Noto Naskh Arabic",Tahoma,Arial,system-ui,sans-serif';
+  const SERIF_FONT = /times|serif|roman|cambria|georgia|garamond|\bbook\b|palatino|minion|constantia|caslon|baskerville|didot|merriweather|playfair|century|calisto|perpetua|sylfaen/i;
+  const MONO_FONT = /courier|consolas|\bmono\b|menlo|monaco/i;
+  /* اسم الخط اللي جوه الملف: بنستخدمه لو موجود على الجهاز، وإلا نوعه (سيريف/سانس) */
+  function fontStackFor(family) {
+    const name = String(family || '').replace(/["']/g, '').trim();
+    if (!name) return FONT_STACK;
+    const quoted = '"' + name + '",';
+    if (MONO_FONT.test(name)) return quoted + 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
+    if (SERIF_FONT.test(name)) return quoted + '"Times New Roman","Liberation Serif",Georgia,"Noto Naskh Arabic",serif';
+    return quoted + FONT_STACK;
+  }
   const ARABIC = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
   /* ---------------- ZIP ---------------- */
@@ -211,6 +222,15 @@
     return map;
   }
   const relTarget = (rels, id) => (rels.get(id) || {}).target || '';
+  /* كل طبقة (ماستر/لاي أوت/شريحة) ليها ملف علاقات خاص بيها، والـ rId بيتفسر جواها */
+  const relsOf = ctxSlide => (ctxSlide && (ctxSlide.activeRels || ctxSlide.rels)) || new Map();
+  /* نصوص الشريحة بإحداثياتها — بتتستخدم لطبقة النص في القارئ وللمقارنة */
+  function noteText(ctxSlide, str, x, y, w, size, color, rtl, family) {
+    if (!ctxSlide || !ctxSlide.textRuns || !str || !str.trim()) return;
+    ctxSlide.textRuns.push({str, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
+      w: Math.round(w * 10) / 10, size: Math.round(size * 10) / 10, color, rtl: !!rtl,
+      family: family || ''});
+  }
 
   /* ---------------- الثيم والألوان الأساسية ---------------- */
   async function readTheme(zip, path) {
@@ -229,12 +249,15 @@
 
   /* ---------------- الماستر واللاي أوت ---------------- */
   const NV = {sp: 'nvSpPr', pic: 'nvPicPr', graphicFrame: 'nvGraphicFramePr', cxnSp: 'nvCxnSpPr', grpSp: 'nvGrpSpPr'};
+  const PH_ALIAS = {ctrTitle: 'title', title: 'title', subTitle: 'body', obj: 'body', halfBody: 'body', body: 'body'};
   function phOf(el) {
     const nv = kid(el, NV[el.localName] || 'nvSpPr');
     const ph = kid(kid(nv, 'nvPr'), 'ph');
     if (!ph) return null;
     return {type: ph.getAttribute('type') || 'body', idx: num(ph, 'idx', 0)};
   }
+  /* نوع العنصر النائب للمقارنة: العنوان المتمركز بياخد تنسيق العنوان العادي */
+  const phKind = ph => (ph ? (PH_ALIAS[ph.type] || ph.type) : '');
   function xfrmOf(el) {
     const xf = kid(kid(el, 'spPr'), 'xfrm') || (el.localName === 'graphicFrame' ? kid(el, 'xfrm') : null);
     if (!xf) return null;
@@ -255,9 +278,9 @@
     for (const el of spTree.children) {
       const p = phOf(el);
       if (!p) continue;
-      if (ph.idx && p.idx === ph.idx && p.type === ph.type) return el;
+      if (ph.idx && p.idx === ph.idx && phKind(p) === phKind(ph)) return el;
       if (ph.idx && p.idx === ph.idx && !byType) byType = el;
-      if (p.type === ph.type && !byType) byType = el;
+      if (phKind(p) === phKind(ph) && !byType) byType = el;
     }
     return byType;
   }
@@ -271,16 +294,24 @@
       if (!lvl) continue;
       const d = kid(lvl, 'defRPr');
       const bu = kid(lvl, 'buChar');
-      out[i] = {
-        algn: lvl.getAttribute('algn') || null,
-        size: d ? num(d, 'sz', 0) / 100 : 0,
-        bold: !!(d && d.getAttribute('b') === '1'),
-        italic: !!(d && d.getAttribute('i') === '1'),
-        color: d ? colorFrom(d, theme) : null,
-        bullet: kid(lvl, 'buNone') ? '' : (bu ? bu.getAttribute('char') : (kid(lvl, 'buAutoNum') ? '#' : undefined)),
-        marL: num(lvl, 'marL', 0),
-        indent: num(lvl, 'indent', 0)
-      };
+      const o = {};
+      if (lvl.getAttribute('algn')) o.algn = lvl.getAttribute('algn');
+      if (d) {
+        if (d.getAttribute('sz')) o.size = num(d, 'sz', 0) / 100;
+        if (d.getAttribute('b') !== null) o.bold = d.getAttribute('b') === '1';
+        if (d.getAttribute('i') !== null) o.italic = d.getAttribute('i') === '1';
+        const c = colorFrom(d, theme);
+        if (c) o.color = c;
+        const latin = kid(d, 'latin');
+        const face = latin && latin.getAttribute('typeface');
+        if (face) o.family = face;
+      }
+      if (kid(lvl, 'buNone')) o.bullet = '';
+      else if (bu) o.bullet = bu.getAttribute('char') || '•';
+      else if (kid(lvl, 'buAutoNum')) o.bullet = '#';
+      if (lvl.getAttribute('marL') !== null) o.marL = num(lvl, 'marL', 0);
+      if (lvl.getAttribute('indent') !== null) o.indent = num(lvl, 'indent', 0);
+      out[i] = o;
     }
     return out;
   }
@@ -396,6 +427,11 @@
   }
 
   /* ---------------- النص ---------------- */
+  function typefaceOf(el) {
+    const latin = el && kid(el, 'latin');
+    const face = latin && latin.getAttribute('typeface');
+    return face ? face.trim() : '';
+  }
   function runProps(rPr, defRPr, style, theme) {
     const rSz = rPr ? num(rPr, 'sz', 0) : 0;
     const dSz = defRPr ? num(defRPr, 'sz', 0) : 0;
@@ -403,7 +439,8 @@
     const bold = !!((rPr && rPr.getAttribute('b') === '1') || (defRPr && defRPr.getAttribute('b') === '1') || style.bold);
     const italic = !!((rPr && rPr.getAttribute('i') === '1') || (defRPr && defRPr.getAttribute('i') === '1') || style.italic);
     const color = (rPr && colorFrom(rPr, theme)) || (defRPr && colorFrom(defRPr, theme)) || style.color || '#000000';
-    return {size, bold, italic, color};
+    const family = typefaceOf(rPr) || typefaceOf(defRPr) || style.family || '';
+    return {size, bold, italic, color, family};
   }
 
   function spacingOf(el) {
@@ -415,8 +452,41 @@
     return null;
   }
 
+  const ROMAN = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'],
+    [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
+  function romanNum(n) { let out = ''; for (const [v, sym] of ROMAN) while (n >= v) { out += sym; n -= v; } return out; }
+  function letterNum(n) {
+    let s = '';
+    n = Math.max(1, n);
+    while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(97 + r) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  }
+  /* ترقيم تلقائي زي (a) و(i) و1. */
+  function autoNumberText(type, n) {
+    const L = letterNum(n), U = L.toUpperCase(), R = romanNum(n), RU = R.toUpperCase();
+    switch (type) {
+      case 'alphaLcParenBoth': return '(' + L + ')';
+      case 'alphaLcParenR': return L + ')';
+      case 'alphaLcPeriod': return L + '.';
+      case 'alphaUcParenBoth': return '(' + U + ')';
+      case 'alphaUcParenR': return U + ')';
+      case 'alphaUcPeriod': return U + '.';
+      case 'romanLcParenBoth': return '(' + R + ')';
+      case 'romanLcParenR': return R + ')';
+      case 'romanLcPeriod': return R + '.';
+      case 'romanUcParenBoth': return '(' + RU + ')';
+      case 'romanUcParenR': return RU + ')';
+      case 'romanUcPeriod': return RU + '.';
+      case 'arabicParenBoth': return '(' + n + ')';
+      case 'arabicParenR': return n + ')';
+      case 'arabicPlain': return String(n);
+      default: return n + '.';
+    }
+  }
+
   function parseParas(txBody, style, theme) {
     const out = [];
+    const counters = {};
     if (!txBody) return out;
     for (const p of kids(txBody, 'p')) {
       const pPr = kid(p, 'pPr');
@@ -425,9 +495,12 @@
       const defRPr = kid(pPr, 'defRPr');
       const buNone = kid(pPr, 'buNone'), buChar = kid(pPr, 'buChar'), buAuto = kid(pPr, 'buAutoNum');
       let bullet = st.bullet;
-      if (buNone) bullet = '';
+      if (buNone) { bullet = ''; counters[lvl] = 0; }
       else if (buChar) bullet = buChar.getAttribute('char') || '•';
-      else if (buAuto) bullet = '#';
+      else if (buAuto) {
+        counters[lvl] = (counters[lvl] || (num(buAuto, 'startAt', 1) - 1)) + 1;
+        bullet = autoNumberText(buAuto.getAttribute('type') || 'arabicPeriod', counters[lvl]);
+      }
       const runs = [];
       for (const c of p.children) {
         if (c.localName === 'r' || c.localName === 'fld') {
@@ -436,7 +509,7 @@
           if (!text) continue;
           runs.push(Object.assign({text}, runProps(kid(c, 'rPr'), defRPr, st, theme)));
         } else if (c.localName === 'br') {
-          runs.push({text: '\n', br: true, size: st.size || 18, color: st.color || '#000000', bold: false, italic: false});
+          runs.push({text: '\n', br: true, size: st.size || 18, color: st.color || '#000000', bold: false, italic: false, family: st.family || ''});
         }
       }
       const text = runs.map(r => r.text).join('');
@@ -467,11 +540,93 @@
       },
       anchor: (bp && bp.getAttribute('anchor')) || 't',
       wrap: !(bp && bp.getAttribute('wrap') === 'none'),
-      scale: norm ? num(norm, 'fontScale', 100000) / 100000 : 1
+      scale: norm ? num(norm, 'fontScale', 100000) / 100000 : 1,
+      autofit: !!norm
     };
   }
 
   /* ---------------- الصور ---------------- */
+  /* EMF: أغلب ملفات EMF اللي بتطلع من PowerPoint هي صورة نقطية (STRETCHDIBITS) جوه غلاف،
+     فبنقراها ونرسمها بدل ما نسيب مكانها فاضي */
+  async function emfToCanvas(zip, path) {
+    let bytes = null;
+    try { bytes = await readBinary(zip, path); } catch (e) { return null; }
+    if (!bytes || bytes.length < 88) return null;
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (dv.getUint32(40, true) !== 0x464d4520) return null; /* ' EMF' */
+    const left = dv.getInt32(8, true), top = dv.getInt32(12, true);
+    const right = dv.getInt32(16, true), bottom = dv.getInt32(20, true);
+    const W = Math.max(1, right - left), H = Math.max(1, bottom - top);
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    let off = 0, drew = false, guard = 0;
+    while (off + 8 <= bytes.length && guard++ < 20000) {
+      const type = dv.getUint32(off, true), size = dv.getUint32(off + 4, true);
+      if (size < 8 || off + size > bytes.length) break;
+      if (type === 81 /* EMR_STRETCHDIBITS */) {
+        try {
+          const xDest = dv.getInt32(off + 24, true), yDest = dv.getInt32(off + 28, true);
+          const offBmi = dv.getUint32(off + 48, true);
+          const offBits = dv.getUint32(off + 56, true);
+          const cxDest = dv.getInt32(off + 72, true), cyDest = dv.getInt32(off + 76, true);
+          const bmi = off + offBmi, bitsAt = off + offBits;
+          const bw = dv.getInt32(bmi + 4, true), bh = dv.getInt32(bmi + 8, true);
+          const bpp = dv.getUint16(bmi + 14, true), comp = dv.getUint32(bmi + 16, true);
+          const colorsUsed = dv.getUint32(bmi + 32, true);
+          const rows = Math.abs(bh), topDown = bh < 0;
+          const stride = Math.floor((bw * bpp + 31) / 32) * 4;
+          if (bw > 0 && rows > 0 && (bpp === 32 || bpp === 24 || bpp === 8 || bpp === 1 || bpp === 4) &&
+              comp === 0 && bitsAt + stride * rows <= bytes.length) {
+            let palette = null;
+            if (bpp <= 8) {
+              const n = colorsUsed || (1 << bpp);
+              const palAt = bmi + 40;
+              palette = new Uint8Array(n * 4);
+              for (let i = 0; i < n * 4 && palAt + i < bytes.length; i++) palette[i] = bytes[palAt + i];
+            }
+            const tmp = document.createElement('canvas');
+            tmp.width = bw; tmp.height = rows;
+            const tctx = tmp.getContext('2d');
+            const img = tctx.createImageData(bw, rows);
+            const out = img.data;
+            let anyAlpha = false;
+            for (let y = 0; y < rows; y++) {
+              const srcRow = bitsAt + y * stride;
+              const dstRow = (topDown ? y : rows - 1 - y) * bw * 4;
+              for (let x = 0; x < bw; x++) {
+                let r = 0, g = 0, b = 0, a = 255;
+                if (bpp === 32) {
+                  const i = srcRow + x * 4;
+                  b = bytes[i]; g = bytes[i + 1]; r = bytes[i + 2]; a = bytes[i + 3];
+                  if (a) anyAlpha = true;
+                } else if (bpp === 24) {
+                  const i = srcRow + x * 3;
+                  b = bytes[i]; g = bytes[i + 1]; r = bytes[i + 2];
+                } else if (bpp === 8 || bpp === 4 || bpp === 1) {
+                  let idx;
+                  if (bpp === 8) idx = bytes[srcRow + x];
+                  else if (bpp === 4) { const byte = bytes[srcRow + (x >> 1)]; idx = (x & 1) ? (byte & 15) : (byte >> 4); }
+                  else { const byte = bytes[srcRow + (x >> 3)]; idx = (byte >> (7 - (x & 7))) & 1; }
+                  const pi = idx * 4;
+                  if (palette && pi + 2 < palette.length) { b = palette[pi]; g = palette[pi + 1]; r = palette[pi + 2]; }
+                }
+                const o = dstRow + x * 4;
+                out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = a;
+              }
+            }
+            if (!anyAlpha) for (let i = 3; i < out.length; i += 4) out[i] = 255;
+            tctx.putImageData(img, 0, 0);
+            ctx.drawImage(tmp, xDest - left, yDest - top, cxDest || bw, cyDest || rows);
+            drew = true;
+          }
+        } catch (e) { /* نتخطى السجل ده ونكمل */ }
+      }
+      off += size;
+    }
+    return drew ? canvas : null;
+  }
+
   const imgCache = new Map();
   async function loadImage(zip, path) {
     if (imgCache.has(path)) return imgCache.get(path);
@@ -483,6 +638,9 @@
         : /\.svg$/i.test(path) ? 'image/svg+xml' : '';
       if (bytes && type) bmp = await createImageBitmap(new Blob([bytes], {type}));
     } catch (e) { bmp = null; }
+    if (!bmp && /\.emf$/i.test(path)) {
+      try { bmp = await emfToCanvas(zip, path); } catch (e) { bmp = null; }
+    }
     imgCache.set(path, bmp);
     return bmp;
   }
@@ -618,14 +776,24 @@
 
   /* ---------------- تنسيق النص ---------------- */
   const fontStr = (style, size) =>
-    (style.italic ? 'italic ' : '') + (style.bold ? '700' : '400') + ' ' + size.toFixed(2) + 'px ' + FONT_STACK;
+    (style.italic ? 'italic ' : '') + (style.bold ? '700' : '400') + ' ' + size.toFixed(2) + 'px ' +
+    (style.family ? fontStackFor(style.family) : FONT_STACK);
 
+  /* عدد المسافات قبل الكلمة محفوظ: الملفات بتحاذي الأعمدة بمسافات متعددة، مش بمسافة واحدة */
   function wordsOf(p) {
     const words = [];
+    let spaces = 0, atStart = true;
     for (const run of p.runs) {
-      if (run.br) { words.push({br: true}); continue; }
-      const parts = run.text.replace(/\s+/g, ' ').split(' ');
-      for (const w of parts) if (w) words.push({text: w, style: run});
+      if (run.br) { words.push({br: true}); spaces = 0; atStart = true; continue; }
+      const raw = run.text.replace(/\t/g, '    ').replace(/[\r\n]+/g, ' ');
+      const parts = raw.split(/( +)/);
+      for (const part of parts) {
+        if (!part) continue;
+        if (/^ +$/.test(part)) { spaces += part.length; continue; }
+        words.push({text: part, style: run, spaces: atStart ? 0 : spaces});
+        atStart = false;
+        spaces = 0;
+      }
     }
     return words;
   }
@@ -639,7 +807,7 @@
       const size = w.style.size * scale;
       ctx.font = fontStr(w.style, size);
       const ww = ctx.measureText(w.text).width;
-      const sp = cur.length ? ctx.measureText(' ').width : 0;
+      const sp = cur.length ? ctx.measureText(' ').width * (w.spaces || 0) : 0;
       if (cur.length && curW + sp + ww > maxW) { lines.push(cur); cur = []; curW = 0; }
       cur.push(w);
       curW += (cur.length > 1 ? sp : 0) + ww;
@@ -648,12 +816,19 @@
     return lines;
   }
 
+  /* نص السطر من كلماته، من غير ما نزود مسافة جوه كلمة مقسومة */
+  function joinWords(words) {
+    let out = '';
+    words.forEach((w, i) => { out += (i ? ' '.repeat(w.spaces || 0) : '') + w.text; });
+    return out;
+  }
+
   function lineWidth(ctx, words, scale) {
     let total = 0;
     words.forEach((w, i) => {
       ctx.font = fontStr(w.style, w.style.size * scale);
       total += ctx.measureText(w.text).width;
-      if (i < words.length - 1) total += ctx.measureText(' ').width;
+      if (i < words.length - 1) total += ctx.measureText(' ').width * (words[i + 1].spaces || 0);
     });
     return total;
   }
@@ -686,6 +861,8 @@
     return {items, h};
   }
 
+  let curSlide = null;
+  const ctxSlideOf = () => curSlide;
   function drawTextLine(ctx, item, y, boxLeft, boxW, scale) {
     if (!item.words || !item.words.length) return;
     const w = lineWidth(ctx, item.words, scale);
@@ -705,8 +882,10 @@
       ctx.font = fontStr(first, first.size * scale);
       ctx.fillStyle = first.color;
       ctx.direction = item.rtl ? 'rtl' : 'ltr';
-      ctx.fillText(item.words.map(wd => wd.text).join(' '), x, baseY);
+      const lineText = joinWords(item.words);
+      ctx.fillText(lineText, x, baseY);
       ctx.direction = 'ltr';
+      noteText(ctxSlideOf(ctx), lineText, x, baseY, w, first.size * scale, first.color, item.rtl, first.family);
       return;
     }
     if (item.rtl) {
@@ -722,7 +901,7 @@
         if (isAr) ctx.fillText(word.text, cursor, baseY);
         else ctx.fillText(word.text, cursor - ww, baseY);
         cursor -= ww;
-        if (i < item.words.length - 1) cursor -= ctx.measureText(' ').width;
+        if (i < item.words.length - 1) cursor -= ctx.measureText(' ').width * (item.words[i + 1].spaces || 0);
       });
     } else {
       let cursor = x;
@@ -734,11 +913,12 @@
         ctx.textAlign = 'left';
         ctx.fillText(word.text, cursor, baseY);
         cursor += ctx.measureText(word.text).width;
-        if (i < item.words.length - 1) cursor += ctx.measureText(' ').width;
+        if (i < item.words.length - 1) cursor += ctx.measureText(' ').width * (item.words[i + 1].spaces || 0);
       });
     }
     ctx.direction = 'ltr';
     ctx.textAlign = 'left';
+    noteText(ctxSlideOf(ctx), joinWords(item.words), x, baseY, w, first.size * scale, first.color, item.rtl, first.family);
   }
 
   function drawTextBox(ctx, el, rect, ctxSlide, opts) {
@@ -746,6 +926,10 @@
     if (!txBody) return false;
     const bp = bodyProps(txBody);
     let style = (opts && opts.style) || styleChain(el, ctxSlide);
+    if (ctxSlide.diagramMode) {
+      const base = style;
+      style = lvl => Object.assign({}, base(lvl), {bullet: '', algn: 'ctr'});
+    }
     if (opts && opts.color) {
       const base = style;
       style = lvl => {
@@ -764,7 +948,10 @@
     let scale = Math.min(1, bp.scale || 1);
     let lay = layoutParas(ctx, paras, boxW, scale);
     let guard = 0;
-    while (lay.h > boxH && scale > 0.4 && guard++ < 30) {
+    /* لو الملف طالب تصغير (normAutofit) بنكمّل التصغير؛ غير كده PowerPoint بيسيب النص يطلع
+       بره الصندوق، فبنطابق ده إلا لو هيطلع بره الشريحة نفسها */
+    while (lay.h > boxH && scale > 0.4 && guard++ < 30 &&
+           ((bp.autofit && lay.h > boxH) || ctxSlide.diagramMode || lay.h > boxH * 2.2)) {
       scale *= 0.94;
       lay = layoutParas(ctx, paras, boxW, scale);
     }
@@ -850,7 +1037,7 @@
   async function drawPicture(ctx, el, rect, ctxSlide, zip) {
     const blip = all(el, 'blip')[0];
     const embed = blip ? [...blip.attributes].find(a => a.localName === 'embed') : null;
-    const path = embed ? relTarget(ctxSlide.rels, embed.value) : '';
+    const path = embed ? relTarget(relsOf(ctxSlide), embed.value) : '';
     const bmp = path ? await loadImage(zip, path) : null;
     const prst = geomOf(el);
     const line = lineOf(kid(el, 'spPr'), ctxSlide.theme);
@@ -1155,7 +1342,7 @@
   async function diagramParts(zip, el, ctxSlide) {
     const relIds = all(el, 'relIds')[0];
     const dm = attrLocal(relIds, 'dm');
-    const dataPath = dm ? relTarget(ctxSlide.rels, dm) : '';
+    const dataPath = dm ? relTarget(relsOf(ctxSlide), dm) : '';
     const guess = dataPath ? dataPath.replace(/data(\d+)\.xml$/i, 'drawing$1.xml') : '';
     const candidates = [];
     if (dataPath) {
@@ -1164,7 +1351,7 @@
         if (/diagramDrawing$/i.test(r.type) || /\/drawing\d+\.xml$/i.test(r.target)) candidates.push(r.target);
       }
     }
-    for (const r of ctxSlide.rels.values()) {
+    for (const r of relsOf(ctxSlide).values()) {
       if (/diagramDrawing$/i.test(r.type) || /diagrams\/drawing\d+\.xml$/i.test(r.target)) candidates.push(r.target);
     }
     if (guess) candidates.push(guess);
@@ -1293,7 +1480,7 @@
       const tree = spTreeOf(parseXml(await readText(zip, parts.drawingPath)));
       const items = tree ? walkShapes(tree, rootTransform(), []) : [];
       if (items.length) {
-        const drawCtx = Object.assign({}, ctxSlide, {rels: await readRels(zip, parts.drawingPath)});
+        const drawCtx = Object.assign({}, ctxSlide, {rels: await readRels(zip, parts.drawingPath), diagramMode: true});
         const tr = diagramTransform(tree, items, rect);
         ctx.save();
         ctx.beginPath();
@@ -1462,7 +1649,7 @@
 
   function chartPathFor(el, ctxSlide) {
     const id = attrLocal(all(el, 'chart')[0], 'id');
-    return id ? relTarget(ctxSlide.rels, id) : '';
+    return id ? relTarget(relsOf(ctxSlide), id) : '';
   }
 
   /* ---------------- الإطارات الجرافيكية: جدول / SmartArt / شارت / كائن ---------------- */
@@ -1476,14 +1663,14 @@
     const pic = gd ? gd.getElementsByTagNameNS('*', 'pic')[0] : null;
     if (pic) {
       const blip = all(pic, 'blip')[0];
-      const path = blip ? relTarget(ctxSlide.rels, attrLocal(blip, 'embed')) : '';
+      const path = blip ? relTarget(relsOf(ctxSlide), attrLocal(blip, 'embed')) : '';
       const bmp = path ? await loadImage(zip, path) : null;
       if (bmp) { await drawPicture(ctx, pic, rect, ctxSlide, zip); return; }
     }
     /* كائن مش قابل للرسم (Word/Excel/EMF): نطلع نص الملف المضمّن في مكانه */
     const oleObj = all(el, 'oleObj')[0];
     if (oleObj) {
-      const path = relTarget(ctxSlide.rels, attrLocal(oleObj, 'id'));
+      const path = relTarget(relsOf(ctxSlide), attrLocal(oleObj, 'id'));
       const texts = await embeddedText(zip, path);
       if (texts.length) {
         drawPlainLines(ctx, texts, rect, {size: Math.max(8, Math.min(18, rect.h / 5)), color: '#17243b', pad: 6});
@@ -1521,6 +1708,8 @@
 
   /* ---------------- رسم الشريحة كاملة ---------------- */
   async function drawSlide(ctx, zip, pres, ctxSlide, W, H) {
+    curSlide = ctxSlide;
+    ctxSlide.textRuns = ctxSlide.textRuns || [];
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
     const slideBg = kid(kid(ctxSlide.doc.documentElement, 'cSld'), 'bg');
@@ -1533,14 +1722,16 @@
     const tr = rootTransform();
     const own = spTreeOf(ctxSlide.doc);
     const layers = [];
-    if (ctxSlide.master) layers.push(ctxSlide.master.spTree);
-    if (ctxSlide.layout) layers.push(ctxSlide.layout.spTree);
-    layers.push(own);
+    if (ctxSlide.master) layers.push({tree: ctxSlide.master.spTree, rels: ctxSlide.master.rels});
+    if (ctxSlide.layout) layers.push({tree: ctxSlide.layout.spTree, rels: ctxSlide.layout.rels});
+    layers.push({tree: own, rels: ctxSlide.rels});
     ctxSlide.drawn = 0;
     let ownDrawn = 0;
-    for (const tree of layers) {
+    for (const layer of layers) {
+      const tree = layer.tree;
       if (!tree) continue;
       const isOwn = tree === own;
+      ctxSlide.activeRels = layer.rels || ctxSlide.rels;
       const before = ctxSlide.drawn;
       for (const item of walkShapes(tree, tr, [])) {
         if (!isOwn && phOf(item.el)) continue;
@@ -1552,6 +1743,7 @@
       }
       if (isOwn) ownDrawn = ctxSlide.drawn - before;
     }
+    ctxSlide.activeRels = ctxSlide.rels;
     /* آخر شبكة أمان: شريحة فيها كلام ومفيش ولا عنصر اترسم تطلع كلامها بدل ما تطلع فاضية */
     if (!ownDrawn) {
       if (textsIn(own).length) {
@@ -1638,7 +1830,8 @@
       }
       const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.86));
       if (!blob) throw new Error('المتصفح مش قادر يرسم الشرائح');
-      pages.push({jpeg: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height});
+      pages.push({jpeg: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height,
+        text: (ctxSlide.textRuns || []).slice(), slideW: W, slideH: H});
     }
     return {bytes: buildPdf(pages, W, H), name: deck + '.pdf', count: names.length, pages};
   }
@@ -1671,6 +1864,7 @@
       if (!input || input.id !== 'file') return;
       const file = input.files && input.files[0];
       if (!isDeck(file)) return;
+      if (window.__sha3rawySlidesEnabled) return; /* الشرائح بتتفتح في القارئ مباشرة */
       event.stopImmediatePropagation();
       event.preventDefault();
       const box = notice('بفتح ملف الشرائح…');
@@ -1704,7 +1898,38 @@
     accept();
   }
 
-  window.__sha3rawyPptxPdf = {convert, buildPdf, openZip};
+  /* فتح ملف شرائح للعرض المباشر: كل شريحة بتترسم على canvas وقت الطلب */
+  async function openDeck(source) {
+    const zip = await openZip(source);
+    const pres = await readPresentation(zip);
+    const names = slideNames(zip);
+    if (!names.length) throw new Error('مفيش شرائح في الملف ده');
+    const W = pres.cx / EMU_PT, H = pres.cy / EMU_PT;
+    const cache = new Map();
+    return {
+      count: names.length,
+      width: W,
+      height: H,
+      async draw(ctx, n, scale, dpr) {
+        const i = Math.max(1, Math.min(names.length, n | 0));
+        let ctxSlide = cache.get(i);
+        if (!ctxSlide) {
+          ctxSlide = await slideContext(zip, pres, names[i - 1]);
+          cache.set(i, ctxSlide);
+        }
+        ctxSlide.textRuns = [];
+        const k = (scale || 1) * (dpr || 1);
+        ctx.setTransform(k, 0, 0, k, 0, 0);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+        await drawSlide(ctx, zip, pres, ctxSlide, W, H);
+        return ctxSlide.textRuns.slice();
+      }
+    };
+  }
+
+  window.__sha3rawyPptxPdf = {convert, buildPdf, openZip, openDeck, slideNames};
+  
 
   if (typeof document === 'undefined') {
     module.exports = {openZip, readText, slideNames, buildPdf, convert};
