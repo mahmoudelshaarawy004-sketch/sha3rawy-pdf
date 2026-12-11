@@ -531,10 +531,37 @@
           main.append(sn);
         }
         main.onclick = async () => {
+          if (lpFired) { lpFired = false; return; }
           const ok = await openFileAt(g.name, m.page || 1);
           const s = $('status');
           if (!ok && s) s.textContent = 'مش لاقي الملف في المكتبة';
         };
+        /* ضغطة طويلة: افتح الملف على الصفحة وافتح محرّر الملاحظة على العلامة دي */
+        let lpTimer = null, lpFired = false;
+        const cancelLp = () => { clearTimeout(lpTimer); lpTimer = null; };
+        main.addEventListener('pointerdown', () => {
+          lpFired = false;
+          cancelLp();
+          lpTimer = setTimeout(async () => {
+            lpTimer = null;
+            lpFired = true;
+            const s = $('status');
+            if (s) s.textContent = 'بفتح العلامة…';
+            const ok = await openFileAt(g.name, m.page || 1);
+            if (!ok) { if (s) s.textContent = 'مش لاقي الملف في المكتبة'; return; }
+            for (let i = 0; i < 24; i++) {
+              const el = document.querySelector('.annMark[data-id="' + m.id + '"]');
+              if (el) {
+                try { el.click(); } catch (e) {}
+                if (s) s.textContent = 'افتح الملاحظة وعدّلها من هنا';
+                break;
+              }
+              await sleep(250);
+            }
+          }, 550);
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => main.addEventListener(t, cancelLp));
+        main.addEventListener('pointermove', () => { if (lpTimer) cancelLp(); });
         const pic = document.createElement('button');
         pic.type = 'button';
         pic.className = 'smPic';
