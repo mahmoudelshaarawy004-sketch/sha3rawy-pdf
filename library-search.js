@@ -330,8 +330,14 @@
     anchor.insertAdjacentElement('afterend', b);
   }
 
+  let afTries = 0;
+  const afTick = () => {
+    arabicFind();
+    const f = $('find');
+    if ((!f || !f.dataset.lsFind) && afTries++ < 20) setTimeout(afTick, 700);
+  };
   mount();
-  arabicFind();
-  if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', () => { mount(); arabicFind(); });
+  afTick();
+  if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', () => { mount(); afTick(); });
   window.__sha3rawyLibrarySearch = { build, search, panel, flat, rev, matchFlat, pagesOf };
 })();
