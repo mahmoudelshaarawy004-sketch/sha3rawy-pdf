@@ -92,9 +92,32 @@
           c.width = Math.round(v.width);
           c.height = Math.round(v.height);
           await page.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+          try { paintInk(c, pg, rec.id); } catch (e) {}
         } catch (e) {}
       }
     })();
+  }
+
+
+  /* خطوط القلم على الشرائح: تعرف من غير ما تفتح الصفحة إنك معلّم فيها */
+  function paintInk(c, pg, id) {
+    let strokes = [];
+    try { strokes = JSON.parse(localStorage.getItem('ink:' + id + ':' + pg) || '[]') || []; } catch (e) { return; }
+    if (!strokes.length) return;
+    const ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    for (const a of strokes) {
+      if (!a.points || !a.points.length) continue;
+      ctx.beginPath();
+      ctx.strokeStyle = a.color || '#1b2a3a';
+      ctx.globalAlpha = a.mode === 'highlight' ? 0.32 : 1;
+      ctx.lineWidth = Math.max(1, (a.mode === 'highlight' ? 15 : 2) * W / 600);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      a.points.forEach((pt, i) => i ? ctx.lineTo(pt[0] * W, pt[1] * H) : ctx.moveTo(pt[0] * W, pt[1] * H));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   function mount() {
