@@ -14,7 +14,8 @@
     border:2.5px solid var(--accent,#315de7);box-shadow:0 3px 10px rgba(16,24,40,.28);transform:translateY(-50%)}
   #psCount{position:fixed;z-index:41;right:46px;left:auto;top:50%;transform:translateY(-50%);
     background:var(--ink,#142638);color:#fff;border-radius:12px;padding:7px 11px;font:800 13px/1 var(--font,system-ui);
-    display:none;box-shadow:0 8px 22px rgba(8,12,22,.28);white-space:nowrap;direction:ltr}
+    display:none;box-shadow:0 8px 22px rgba(8,12,22,.28);white-space:nowrap;direction:ltr;
+    opacity:1;transition:opacity .35s ease}
   body.reading #psCount{display:block}
   body.reading.psHide #psCount{display:none}
   #psCount small{font-weight:800;opacity:1;font-size:15px;margin:0 5px;color:var(--accent,#7c93ff)}
@@ -80,11 +81,12 @@
   rail.addEventListener('pointerdown', ev => {
     ev.preventDefault();
     dragging = true;
+    showCount();
     try { rail.setPointerCapture(ev.pointerId); } catch (e) {}
     jumpTo(ev.clientY);
   });
   rail.addEventListener('pointermove', ev => { if (dragging) { ev.preventDefault(); jumpTo(ev.clientY); } });
-  const stop = () => { dragging = false; setTimeout(paint, 400); };
+  const stop = () => { dragging = false; setTimeout(paint, 400); showCount(); };
   rail.addEventListener('pointerup', stop);
   rail.addEventListener('pointercancel', stop);
 
@@ -92,9 +94,18 @@
   count.addEventListener('pointerdown', () => { window.__psT = setTimeout(() => document.body.classList.remove('psHide'), 900); });
   count.addEventListener('pointerup', () => clearTimeout(window.__psT));
 
+  /* العدّاد بيختفي لوحده بعد شوية عشان ما يغطّيش محتوى الصفحة */
+  let fadeT = 0;
+  function showCount() {
+    count.style.opacity = '1';
+    clearTimeout(fadeT);
+    fadeT = setTimeout(() => { if (!dragging) count.style.opacity = '0'; }, 1800);
+  }
   const tick = () => { if (document.body.classList.contains('reading')) paint(); };
   document.addEventListener('change', ev => { if (ev.target && ev.target.id === 'pagejump') setTimeout(paint, 120); }, true);
   document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('#next,#prev,#back')) setTimeout(paint, 300); }, true);
   setInterval(tick, 900);
+  document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('#next,#prev,#pagejump,#back')) showCount(); }, true);
   paint();
+  showCount();
 })();
