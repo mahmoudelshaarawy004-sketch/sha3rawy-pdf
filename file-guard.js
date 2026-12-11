@@ -31,5 +31,6 @@
   load('translate-fix.js')
     .then(() => load('pptx-to-pdf.js'))
     .then(() => load('pptx-slides.js'))
-    .then(() => load('annotations.js'));
+    .then(() => load('annotations.js'))
+    .then(() => load('read-aloud.js'));
 })();
