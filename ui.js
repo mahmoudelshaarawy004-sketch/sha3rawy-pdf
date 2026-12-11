@@ -404,6 +404,22 @@
     }, true);
   }
 
+  /* القلم والتظليل الحر بيشتغلوا في وضع الصفحة الواحدة بس؛ في العرض المتصل
+     الزرار كان بيبان ميّت من غير أي كلمة */
+  function penHint() {
+    document.addEventListener('click', e => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const hit = t.closest('#draw, #highlight');
+      if (!hit) return;
+      const pages = $('continuousPages');
+      if (pages && pages.classList.contains('on')) {
+        const s = $('status');
+        if (s) s.textContent = 'الرسم بالقلم بيشتغل في وضع الصفحة الواحدة — اضغط زر العرض (▤) في الشريط السفلي وارجع للقلم';
+      }
+    }, true);
+  }
+
   function boot() {
     fileGuard();
     arabicTermFix();
@@ -412,6 +428,7 @@
     arabicStatus();
     arabicStudy();
     savedTermTap();
+    penHint();
     build();
     const head = document.querySelector('.readerhead');
     if (head) new MutationObserver(() => { if (!sheetOpen) build(); }).observe(head, {childList: true, subtree: true});
