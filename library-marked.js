@@ -26,11 +26,52 @@
 
   function place() {
     const controls = document.querySelector('.libcontrols');
+    const lib = $('library');
+    if (lib && lib.parentElement && !$('lmEmpty')) lib.parentElement.insertBefore(empty, lib.nextSibling);
+    const sort = $('sort');
+    if (sort && !sort.querySelector('option[value="marks"]')) {
+      const o = document.createElement('option');
+      o.value = 'marks';
+      o.textContent = 'الأكثر تعليماً';
+      sort.append(o);
+    }
     if (!controls || $('lmToggle')) return;
     const fav = $('favFilter');
     if (fav && fav.parentElement === controls) fav.after(btn); else controls.append(btn);
-    const lib = $('library');
-    if (lib && lib.parentElement) lib.parentElement.insertBefore(empty, lib.nextSibling);
+  }
+
+  /* عدد العلامات والرسومات لكل ملف، من نفس مفاتيح التطبيق */
+  function counts() {
+    const map = {};
+    const read = k => { try { return JSON.parse(localStorage.getItem(k)) ?? []; } catch (e) { return []; } };
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      let name = '', n = 0;
+      if (k.indexOf('ann:') === 0) {
+        name = k.slice(4).split(':')[0];
+        const v = read(k);
+        n = Array.isArray(v) ? v.length : 0;
+      } else if (k.indexOf('ink:') === 0) {
+        name = k.slice(4).split(':')[0];
+        const v = read(k);
+        n = Array.isArray(v) && v.length ? 1 : 0;
+      } else continue;
+      if (!name) continue;
+      map[name] = (map[name] || 0) + n;
+    }
+    return map;
+  }
+
+  function order() {
+    const lib = $('library'), sort = $('sort');
+    if (!lib || !sort || sort.value !== 'marks') return;
+    const c = counts();
+    const cards = [...lib.querySelectorAll('.filecard')];
+    const key = card => ((card.querySelector('.filename') || {}).textContent || '').trim();
+    const want = cards.slice().sort((a, b) => (c[key(b)] || 0) - (c[key(a)] || 0));
+    /* لو الترتيب مظبوط خلاص، منلمسش الـDOM (وإلا الـobserver هيلف على نفسه) */
+    if (want.every((card, i) => card === cards[i])) return;
+    want.forEach(card => lib.append(card));
   }
 
   function paint() {
@@ -43,6 +84,7 @@
       if (has) hits++;
     });
     lib.classList.toggle('lmOn', on);
+    order();
     btn.classList.toggle('on', on);
     btn.textContent = on ? 'معلّمة (' + hits + ')' : 'معلّمة';
     empty.classList.toggle('on', on && hits === 0);
@@ -54,6 +96,12 @@
     e.preventDefault(); e.stopImmediatePropagation();
     on = !on;
     paint();
+  }, true);
+
+  window.addEventListener('change', e => {
+    const t = e.target;
+    if (!t || t.id !== 'sort') return;
+    if (t.value === 'marks') setTimeout(() => { order(); paint(); }, 60);
   }, true);
 
   const lib = $('library');
