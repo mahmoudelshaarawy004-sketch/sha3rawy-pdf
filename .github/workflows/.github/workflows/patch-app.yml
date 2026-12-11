@@ -1,0 +1,40 @@
+name: open-pptx
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch the app so it opens decks directly
+        run: |
+          python3 - <<'PY'
+          import io
+          p = 'sha3rawy-4.0.html'
+          s = io.open(p, encoding='utf8').read()
+          reps = [
+              ("name:f.name,data:await f.arrayBuffer()};",
+               "name:f.name,data:await f.arrayBuffer(),kind:/\\.pptx$/i.test(f.name)?'slides':'pdf'};"),
+              ("doc=await pdfjs.getDocument({data:new Uint8Array(f.data.slice(0))}).promise",
+               "doc=f.kind==='slides'&&window.__sha3rawySlides?await window.__sha3rawySlides.open(f.data.slice(0)):await pdfjs.getDocument({data:new Uint8Array(f.data.slice(0))}).promise"),
+              ("cover.textContent='PDF'",
+               "cover.textContent=f.kind==='slides'?'PPTX':'PDF'"),
+              ("meta.textContent=(f.folder||'PDF')",
+               "meta.textContent=(f.folder||(f.kind==='slides'?'PPTX':'PDF'))"),
+              ('accept="application/pdf,.pdf"',
+               'accept="application/pdf,.pdf,.pptx"'),
+          ]
+          for old, new in reps:
+              assert s.count(old) >= 1, old
+              s = s.replace(old, new, 1)
+          io.open(p, 'w', encoding='utf8').write(s)
+          print('patched', len(s))
+          PY
+          rm -rf .github/workflows/open-pptx.yml
+          git config user.name sha3rawy-bot
+          git config user.email sha3rawy-bot@users.noreply.github.com
+          git add -A
+          git commit -m "Open PowerPoint decks straight from the library"
+          git push
