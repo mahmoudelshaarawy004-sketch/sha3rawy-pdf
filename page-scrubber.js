@@ -17,7 +17,7 @@
     display:none;box-shadow:0 8px 22px rgba(8,12,22,.28);white-space:nowrap;direction:ltr}
   body.reading #psCount{display:block}
   body.reading.psHide #psCount{display:none}
-  #psCount small{font-weight:600;opacity:.75;font-size:11px}
+  #psCount small{font-weight:600;opacity:.9;font-size:11px;margin:0 4px}
   `;
   document.head.append(css);
 
@@ -28,7 +28,7 @@
 
   const count = document.createElement('div');
   count.id = 'psCount';
-  count.innerHTML = '<span id="psNow">1</span> <small>/</small> <span id="psAll">1</span>';
+  count.innerHTML = '<span id="psNow">1</span><small>من</small><span id="psAll">1</span>';
   document.body.append(count);
 
   const track = rail.querySelector('#psTrack');
