@@ -407,6 +407,26 @@
 
   /* القلم والتظليل الحر بيشتغلوا في وضع الصفحة الواحدة بس؛ في العرض المتصل
      الزرار كان بيبان ميّت من غير أي كلمة */
+
+  /* القلم بيورث لون التظليل الأصفر، فأول خط بالقلم بيطلع أصفر ومش بيبان كأنه حبر.
+     أول ما يختار القلم واللون لسه الأصفر الافتراضي، نحوّله لحبر غامق. */
+  function penInk() {
+    if (window.__sha3rawyPenInk) return;
+    window.__sha3rawyPenInk = '1';
+    document.addEventListener('click', ev => {
+      const btn = ev.target && ev.target.closest && ev.target.closest('#draw');
+      if (!btn) return;
+      const col = document.getElementById('color');
+      if (!col) return;
+      const v = String(col.value || '').toLowerCase();
+      if (v === '#e9b900' || v === '#ffd400' || v === '#ffdd00' || v === '#eab308') {
+        col.value = '#1b2a3a';
+        col.dispatchEvent(new Event('input', {bubbles: true}));
+        col.dispatchEvent(new Event('change', {bubbles: true}));
+      }
+    }, true);
+  }
+
   function penHint() {
     document.addEventListener('click', e => {
       const t = e.target;
@@ -430,6 +450,7 @@
     arabicStudy();
     savedTermTap();
     penHint();
+    penInk();
     build();
     const head = document.querySelector('.readerhead');
     if (head) new MutationObserver(() => { if (!sheetOpen) build(); }).observe(head, {childList: true, subtree: true});
