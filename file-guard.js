@@ -47,5 +47,6 @@
     .then(() => load('photo-to-pdf.js'))
     .then(() => load('library-search.js'))
     .then(() => load('marks-list.js'))
-    .then(() => load('page-image.js'));
+    .then(() => load('page-image.js'))
+    .then(() => load('continue-reading.js'));
 })();
