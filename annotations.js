@@ -18,6 +18,7 @@
   const style = document.createElement('style');
   style.textContent = `
     .annLayer{position:absolute;inset:0;pointer-events:none;z-index:3}
+    .inkLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
     .annMark{position:absolute;pointer-events:auto;cursor:pointer;border-radius:2px}
     .annMark.hl{background:rgba(233,185,0,.35);mix-blend-mode:multiply}
     .annMark.ul{border-bottom:2px solid #e9b900}
@@ -108,9 +109,58 @@
       }
     }
   }
+  /* رسم القلم محفوظ لكل صفحة في ink:<fileId>:<page>، والتطبيق بيرسمه في وضع
+     الصفحة الواحدة بس. في العرض المتصل بنرسمه إحنا فوق كل صفحة عشان مايختفيش. */
+  function inkPages() {
+    const out = new Map();
+    if (!fileId) return out;
+    const pre = 'ink:' + fileId + ':';
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      if (!k.startsWith(pre)) continue;
+      const pg = Number(k.slice(pre.length));
+      if (!pg) continue;
+      try {
+        const arr = JSON.parse(localStorage.getItem(k)) || [];
+        if (arr.length) out.set(pg, arr);
+      } catch (e) {}
+    }
+    return out;
+  }
+  function drawInk(slot, ink) {
+    if (!slot.el.classList.contains('cp')) return;      /* وضع الصفحة الواحدة بيرسمه التطبيق */
+    let c = slot.el.querySelector(':scope > .inkLayer');
+    const strokes = ink.get(slot.page);
+    if (!strokes || !strokes.length) { if (c) c.remove(); return; }
+    const box = slot.el.getBoundingClientRect();
+    if (!box.width) return;
+    if (!c) {
+      c = document.createElement('canvas');
+      c.className = 'inkLayer';
+      slot.el.append(c);
+    }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    for (const a of strokes) {
+      if (!a.points || !a.points.length) continue;
+      ctx.beginPath();
+      ctx.strokeStyle = a.color || '#1b2a3a';
+      ctx.globalAlpha = a.mode === 'highlight' ? 0.32 : 1;
+      ctx.lineWidth = (a.mode === 'highlight' ? 15 : 2) * w / 600;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      a.points.forEach((pt, i) => i ? ctx.lineTo(pt[0] * w, pt[1] * h) : ctx.moveTo(pt[0] * w, pt[1] * h));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
   function render() {
     const list = marks();
-    for (const s of slots()) drawSlot(s, list);
+    const ink = inkPages();
+    for (const s of slots()) { drawSlot(s, list); drawInk(s, ink); }
   }
 
   let pending = null;      /* {page, rects} */
