@@ -53,5 +53,6 @@
     .then(() => load('compress.js'))
     .then(() => load('ocr.js'))
     .then(() => load('page-end-fix.js'))
-    .then(() => load('text-sheet.js'));
+    .then(() => load('text-sheet.js'))
+    .then(() => load('thumbs.js'));
 })();
