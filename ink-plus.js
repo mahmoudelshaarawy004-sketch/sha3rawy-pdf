@@ -381,6 +381,8 @@
 
   function setMode(m) {
     mode = mode === m ? '' : m;
+    const ib = document.querySelector('.inkbar');
+    if (ib) ib.classList.toggle('uihidden', !mode);
     const c = ensureCanvas();
     if (c) c.classList.toggle('on', !!mode);
     $('draw') && $('draw').classList.toggle('primary', mode === 'pen');
