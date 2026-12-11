@@ -46,5 +46,6 @@
     .then(() => load('ui.js'))
     .then(() => load('photo-to-pdf.js'))
     .then(() => load('library-search.js'))
-    .then(() => load('marks-list.js'));
+    .then(() => load('marks-list.js'))
+    .then(() => load('page-image.js'));
 })();
