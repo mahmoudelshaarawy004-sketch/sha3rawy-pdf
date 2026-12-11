@@ -87,7 +87,11 @@
       if (el.children.length) return;
       const t = el.textContent || '';
       if (!/Page \d+/.test(t)) return;
-      el.textContent = t.replace(/Page (\d+)/g, 'صفحة $1').replace(/PPTX/g, 'عرض').replace(/PDF/g, 'PDF');
+      el.textContent = t
+        .replace(/Page (\d+)/g, 'صفحة $1')
+        .replace(/PPTX/g, 'عرض')
+        .replace(/(\d+(?:\.\d+)?)\s*MB/g, '$1 ميجا')
+        .replace(/\s*·\s*$/,'');
     });
   }
 
