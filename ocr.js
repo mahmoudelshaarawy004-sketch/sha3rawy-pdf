@@ -35,7 +35,9 @@
     const t = ($('pagetext') && $('pagetext').value) || '';
     if (AR.test(t)) return 'ara';
     if (LAT.test(t)) return 'eng';
-    return 'ara+eng';
+    /* صفحة مصورة: من غير ما نعرف لغتها، العربي أولى — والإنجليزي بيتلقط بعدها
+       لو النتيجة طلعت لاتينية */
+    return 'ara';
   }
 
   /* --- تخزين نص الـOCR مع الملف والصفحة، وردّه لما ترجع للصفحة --- */
@@ -171,6 +173,54 @@
     return c;
   }
 
+  /* تباين محلي: بيصلّح الإضاءة غير المستوية واللمعة، لأن التباين العام مش بيعرف
+     يفرّق بين نص في نص الصورة ونص في طرفها */
+  function preprocessBinary(src) {
+    const w = src.width || 0, h = src.height || 0;
+    if (!w || !h) return src;
+    const scale = Math.max(1, Math.min(3, 1100 / w));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * scale);
+    c.height = Math.round(h * scale);
+    const ctx = c.getContext('2d', {willReadFrequently: true});
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    try {
+      const W = c.width, H = c.height;
+      const img = ctx.getImageData(0, 0, W, H);
+      const d = img.data;
+      const g = new Uint8Array(W * H);
+      for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+      /* مجموع تراكمي لحساب متوسط الخلفية بسرعة */
+      const S = new Float64Array((W + 1) * (H + 1));
+      for (let y = 0; y < H; y++) {
+        let rowSum = 0;
+        for (let x = 0; x < W; x++) {
+          rowSum += g[y * W + x];
+          S[(y + 1) * (W + 1) + (x + 1)] = S[y * (W + 1) + (x + 1)] + rowSum;
+        }
+      }
+      const r = Math.max(6, Math.round(W / 28));
+      const boxSum = (x0, y0, x1, y1) => S[(y1 + 1) * (W + 1) + (x1 + 1)] - S[y0 * (W + 1) + (x1 + 1)] - S[(y1 + 1) * (W + 1) + x0] + S[y0 * (W + 1) + x0];
+      for (let y = 0; y < H; y++) {
+        const y0 = Math.max(0, y - r), y1 = Math.min(H - 1, y + r);
+        for (let x = 0; x < W; x++) {
+          const x0 = Math.max(0, x - r), x1 = Math.min(W - 1, x + r);
+          const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+          const mean = boxSum(x0, y0, x1, y1) / area;
+          const v = g[y * W + x];
+          const black = v < mean * 0.86 ? 0 : 255;
+          const k = (y * W + x) * 4;
+          d[k] = d[k + 1] = d[k + 2] = black;
+          d[k + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    } catch (e) {}
+    return c;
+  }
+
   async function ocrCurrent(worker, pgOverride) {
     const canvas = $('canvas');
     if (!canvas) return '';
@@ -179,23 +229,36 @@
     const first = await worker.recognize(canvas);
     const confOf = r => (r && r.data && typeof r.data.confidence === 'number') ? r.data.confidence : 0;
     const txtOf = r => String((r && r.data && r.data.text) || '').trim();
-    let best = first;
     const t1 = txtOf(first), c1 = confOf(first);
     const lang = pickLang();
-    const latin = (t1.match(/[A-Za-z]/g) || []).length;
-    /* عربي + حروف لاتينية غريبة في النص = قراءة غلط، نجرب النسخة المحسّنة */
-    const messy = lang !== 'eng' && latin > 3;
-    if (messy || c1 < 60 || t1.length < 25) {
+    const arabicCount = t => (String(t).match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length;
+    const latinCount = t => (String(t).match(/[A-Za-z]/g) || []).length;
+    /* درجة النص: حروف عربي أكتر = قراءة أحسن، والحروف اللاتينية الغريبة بتقلّل الدرجة */
+    const score = t => arabicCount(t) - 2 * latinCount(t);
+    let best = first, bestScore = score(t1);
+    const messy = lang !== 'eng' && latinCount(t1) > 3;
+    /* لو القراءة الأولى شكلها مش نظيفة، بنجرّب النسختين المحسّنتين وناخد الأحسن */
+    if (messy || c1 < 70 || bestScore < 70) {
+      for (const variant of [preprocess, preprocessBinary]) {
+        try {
+          const r = await worker.recognize(variant(canvas));
+          const sc = score(txtOf(r));
+          if (sc > bestScore + 4) { best = r; bestScore = sc; }
+        } catch (e) {}
+      }
+    }
+    let text = txtOf(best);
+    /* صفحة مجهولة اللغة: لو مطلعناش حروف مفهومة (عربي أو لاتيني)، نجرب إنجليزي
+       وناخد النتيجة اللي فيها حروف أكتر — ده اللي بيحصل مع صفحة إنجليزي مصورة */
+    const knownLang = AR.test(($('pagetext') && $('pagetext').value) || '') || LAT.test(($('pagetext') && $('pagetext').value) || '');
+    if (!knownLang && arabicCount(text) < 12 && latinCount(text) < 12) {
       try {
-        const second = await worker.recognize(preprocess(canvas));
-        const t2 = txtOf(second), c2 = confOf(second);
-        const latin2 = (t2.match(/[A-Za-z]/g) || []).length;
-        if (messy && latin2 < latin - 2) best = second;
-        else if (!messy && (c2 > c1 + 2 || t2.length > t1.length * 1.15)) best = second;
-        else if (messy && latin2 <= latin && c2 > c1 + 4) best = second;
+        await worker.reinitialize('eng');
+        const r = await worker.recognize(canvas);
+        const t = txtOf(r);
+        if (latinCount(t) + arabicCount(t) > latinCount(text) + arabicCount(text)) text = t;
       } catch (e) {}
     }
-    const text = txtOf(best);
     if (!text) return '';
     const pt = $('pagetext');
     if (pt) pt.value = text;
@@ -356,5 +419,5 @@
   if (titleEl && titleEl.parentNode) new MutationObserver(() => { offerForScanned(); }).observe(titleEl, { childList: true, characterData: true, subtree: true });
 
   watchPage();
-  window.__sha3rawyOcr = { run, runAll, offerForScanned };
+  window.__sha3rawyOcr = { run, runAll, offerForScanned, _pp: { enhance: preprocess, binary: preprocessBinary } };
 })();
