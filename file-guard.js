@@ -49,5 +49,6 @@
     .then(() => load('marks-list.js'))
     .then(() => load('page-image.js'))
     .then(() => load('continue-reading.js'))
-    .then(() => load('folders.js'));
+    .then(() => load('folders.js'))
+    .then(() => load('compress.js'));
 })();
