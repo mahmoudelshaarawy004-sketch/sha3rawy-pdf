@@ -36,5 +36,36 @@
   }
   setInterval(unpatch, 1500);
 
+  /* الدوران أو تغيير عرض النافذة: العرض المتصل ماكانش بيعيد الرسم، فالصفحة
+     تفضل بعرض الشاشة القديمة وتطلع صغيرة في اللاندسكيب. بنعيد الرسم على نفس الصفحة. */
+  async function relayout() {
+    if (!document.body.classList.contains('reading')) return;
+    const pages = $('continuousPages');
+    const on = pages && pages.classList.contains('on');
+    const btn = $('continuous');
+    if (on && btn) {
+      /* العرض المتصل بيرسم كل صفحة على عرض الشاشة وقت ما بتتضاف، فمفيش إعادة رسم
+         لما النافذة تتغير: نقفله ونفتحه تاني على العرض الجديد */
+      btn.click();
+      await new Promise(r => setTimeout(r, 260));
+      btn.click();
+      return;
+    }
+    const j = $('pagejump');
+    if (!j) return;
+    const v = j.value;
+    j.value = v;
+    j.dispatchEvent(new Event('change', {bubbles: true}));
+  }
+  let rt = null, lastW = window.innerWidth;
+  function onResize() {
+    if (window.innerWidth === lastW) return;
+    lastW = window.innerWidth;
+    clearTimeout(rt);
+    rt = setTimeout(relayout, 260);
+  }
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', () => { clearTimeout(rt); rt = setTimeout(relayout, 340); });
+
   watch();
 })();
