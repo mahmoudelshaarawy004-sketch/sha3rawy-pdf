@@ -125,8 +125,9 @@
       if (!b) {
         b = document.createElement('span');
         b.className = 'crBadge';
-        const anchor = card.querySelector('.progress') || card.querySelector('.fileactions');
-        if (anchor && anchor.parentElement === card) card.insertBefore(b, anchor);
+        const meta = card.querySelector('.meta'), prog = card.querySelector('.progress');
+        if (meta && meta.parentElement) meta.after(b);
+        else if (prog && prog.parentElement) prog.parentElement.insertBefore(b, prog);
         else card.append(b);
       }
       const bits = [];
@@ -136,7 +137,7 @@
     });
   }
   const badgeCss = document.createElement('style');
-  badgeCss.textContent = '.filecard .crBadge{display:block;margin:4px 0 0;font-size:11px;font-weight:700;color:var(--accent,#315de7);background:var(--accent-soft,#eef1f7);border-radius:999px;padding:3px 9px;text-align:center}';
+  badgeCss.textContent = '.filecard .crBadge{display:inline-block;align-self:center;margin:4px 0 0;font-size:11px;font-weight:700;color:var(--accent,#315de7);background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-radius:999px;padding:3px 9px;text-align:center;white-space:nowrap}';
   document.head.append(badgeCss);
 
   let t = 0;
