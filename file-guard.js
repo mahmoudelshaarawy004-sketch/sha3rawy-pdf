@@ -52,6 +52,7 @@
     .then(() => load('review-plus.js'))
     .then(() => load('terms-edit.js'))
     .then(() => load('library-marked.js'))
+    .then(() => load('badge-jump.js'))
     .then(() => load('continue-reading.js'))
     .then(() => load('folders.js'))
     .then(() => load('compress.js'))
