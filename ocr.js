@@ -9,6 +9,15 @@
   const LAT = /[A-Za-z]/;
   const say = t => { const s = $('status'); if (s) s.textContent = t; };
 
+  const css = document.createElement('style');
+  css.textContent = `#ocrChoice{position:fixed;inset:0;z-index:120;background:rgba(10,16,28,.45);display:flex;align-items:flex-end}
+  #ocrChoice .ocrBox{width:100%;background:var(--surface,#fff);border-radius:20px 20px 0 0;padding:16px 16px 22px;display:grid;gap:10px;font:600 14px/1.2 system-ui}
+  #ocrChoice .ocrT{font-size:13px;color:#5b6b7f;padding:2px 4px 6px}
+  #ocrChoice button{border:0;border-radius:14px;padding:15px;font:inherit;background:#eef1f7;color:#142638}
+  #ocrChoice button[data-o="all"]{background:#315de7;color:#fff}
+  #ocrChoice .ocrX{background:transparent;color:#5b6b7f}`;
+  document.head.append(css);
+
   function loadLib() {
     if (window.Tesseract) return Promise.resolve();
     return new Promise((res, rej) => {
@@ -96,44 +105,137 @@
     tick();
   }
 
-  async function run() {
+  /* نص الحالة: بنجمع اللي بنعمله (صفحة كام) مع نسبة المحرّك */
+  let phase = '';
+  const status = pct => say(phase ? phase + (pct ? ' · ' + pct + '%' : '') : (pct ? pct + '%' : ''));
+
+  function totalPages() {
+    const m = /\d+\s*\/\s*(\d+)/.exec((($('page') || {}).textContent) || '');
+    return m ? +m[1] : 0;
+  }
+
+  async function makeWorker() {
+    await loadLib();
+    return Tesseract.createWorker(pickLang(), 1, {
+      logger: m => {
+        if (!m || !m.status) return;
+        const pct = Math.round((m.progress || 0) * 100);
+        const label = m.status.indexOf('recognizing') === 0 ? 'بقرا'
+          : m.status.indexOf('language') === 0 ? 'بنزّل اللغة'
+          : m.status.indexOf('initializing') === 0 ? 'بجهّز المحرّك' : 'بجهّز OCR';
+        phase = phase || label;
+        status(pct);
+      }
+    });
+  }
+
+  async function ocrCurrent(worker, pgOverride) {
     const canvas = $('canvas');
-    if (!canvas) { say('افتح صفحة الأول'); return; }
-    if (window.__ocrBusy) return;
+    if (!canvas) return '';
+    const out = await worker.recognize(canvas);
+    const text = String((out && out.data && out.data.text) || '').trim();
+    if (!text) return '';
+    const pt = $('pagetext');
+    if (pt) pt.value = text;
+    const term = $('term');
+    if (term) term.value = text.slice(0, 300);
+    const id = await fileId(), pg = pgOverride || pageNo();
+    if (id && pg) put(storeKey(id, pg), text);
+    return text;
+  }
+
+  async function gotoPage(n) {
+    const j = $('pagejump');
+    if (j) { j.value = String(n); j.dispatchEvent(new Event('change', { bubbles: true })); }
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 120));
+      if (pageNo() === n) break;
+    }
+    await new Promise(r => setTimeout(r, 600));
+  }
+
+  function closeSheet() {
+    const close = document.querySelector('#uiSheet .uiSheetClose');
+    if (close) close.click();
+  }
+
+  async function run() {
+    if (!$('canvas')) { say('افتح صفحة الأول'); return; }
+    if (window.__ocrBusy) { window.__ocrStop = true; say('بوقف بعد الصفحة دي…'); return; }
     window.__ocrBusy = true;
     let worker = null;
     try {
-      const close = document.querySelector('#uiSheet .uiSheetClose');
-      if (close) close.click();
-      say('بجهّز OCR…');
-      await loadLib();
-      const lang = pickLang();
-      worker = await Tesseract.createWorker(lang, 1, {
-        logger: m => {
-          if (!m || !m.status) return;
-          const pct = Math.round((m.progress || 0) * 100);
-          const label = m.status.indexOf('recognizing') === 0 ? 'بقرا الصفحة'
-            : m.status.indexOf('language') === 0 ? 'بنزّل اللغة'
-            : m.status.indexOf('initializing') === 0 ? 'بجهّز المحرّك' : 'بجهّز OCR';
-          say(label + '… ' + pct + '%');
-        }
-      });
-      const out = await worker.recognize(canvas);
-      const text = String((out && out.data && out.data.text) || '').trim();
-      if (!text) { say('مفيش نص واضح في الصفحة دي'); return; }
-      const pt = $('pagetext');
-      if (pt) pt.value = text;
-      const term = $('term');
-      if (term) term.value = text.slice(0, 300);
-      const id = await fileId(), pg = pageNo();
-      if (id && pg) put(storeKey(id, pg), text);
-      say('خلص الـOCR — راجع النص');
+      closeSheet();
+      phase = 'بجهّز OCR';
+      status(0);
+      worker = await makeWorker();
+      phase = 'بقرا الصفحة';
+      const text = await ocrCurrent(worker);
+      say(text ? 'خلص الـOCR — راجع النص' : 'مفيش نص واضح في الصفحة دي');
     } catch (e) {
       say('مش قادر أشغّل OCR: ' + (e && e.message ? e.message : 'حاول تاني'));
     } finally {
       window.__ocrBusy = false;
+      phase = '';
       try { if (worker) await worker.terminate(); } catch (e) {}
     }
+  }
+
+  /* كل صفحات الملف ورا بعض — للملفات اللي مصورة بالتليفون */
+  async function runAll() {
+    if (window.__ocrBusy) { window.__ocrStop = true; return; }
+    const total = totalPages();
+    if (!total) { say('افتح ملف الأول'); return; }
+    window.__ocrBusy = true;
+    window.__ocrStop = false;
+    let worker = null;
+    try {
+      closeSheet();
+      const start = pageNo() || 1;
+      phase = 'بجهّز OCR';
+      status(0);
+      worker = await makeWorker();
+      let done = 0;
+      for (let pg = 1; pg <= total; pg++) {
+        if (window.__ocrStop) break;
+        phase = 'صفحة ' + pg + ' من ' + total;
+        status(0);
+        await gotoPage(pg);
+        if (await ocrCurrent(worker, pg)) done++;
+      }
+      if (window.__ocrStop) say('وقفت — خلصت ' + done + ' صفحة');
+      else say('خلص الـOCR لكل الصفحات (' + done + ' صفحة)');
+      await gotoPage(start);
+    } catch (e) {
+      say('مش قادر أشغّل OCR: ' + (e && e.message ? e.message : 'حاول تاني'));
+    } finally {
+      window.__ocrBusy = false;
+      window.__ocrStop = false;
+      phase = '';
+      try { if (worker) await worker.terminate(); } catch (e) {}
+    }
+  }
+
+  /* ورقة صغيرة تختار: الصفحة دي ولا كل الصفحات */
+  function choose() {
+    if (window.__ocrBusy) { window.__ocrStop = true; say('بوقف بعد الصفحة دي…'); return; }
+    const total = totalPages();
+    if (total <= 1) { run(); return; }
+    closeSheet();
+    const old = $('ocrChoice');
+    if (old) { old.remove(); return; }
+    const box = document.createElement('div');
+    box.id = 'ocrChoice';
+    box.innerHTML = '<div class="ocrBox"><div class="ocrT">استخراج النص بالـOCR</div>' +
+      '<button type="button" data-o="one">الصفحة اللي قدامي</button>' +
+      '<button type="button" data-o="all">كل الصفحات (' + total + ')</button>' +
+      '<button type="button" class="ocrX">إلغاء</button></div>';
+    box.onclick = e => {
+      const o = e.target.closest('[data-o]');
+      if (o) { box.remove(); (o.dataset.o === 'all' ? runAll : run)(); return; }
+      if (e.target === box || e.target.closest('.ocrX')) box.remove();
+    };
+    document.body.append(box);
   }
 
   document.addEventListener('click', e => {
@@ -142,9 +244,9 @@
     if (!t.closest('#ocr')) return;
     e.preventDefault();
     e.stopPropagation();
-    run();
+    choose();
   }, true);
 
   watchPage();
-  window.__sha3rawyOcr = { run };
+  window.__sha3rawyOcr = { run, runAll };
 })();
