@@ -1,5 +1,33 @@
 # sha3rawy PDF — release notes
 
+## v123 — 2026-12-12 (زرار «إعادة» بقى يرجّع اللي شلته)
+
+### What changed (for the user)
+- زرار «إعادة» جوه ورقة «المزيد» كان مابيرجّعش أي حاجة مهما عملت. دلوقتي بيرجّع الخط اللي
+  شلته بـ«تراجع»، خطوة خطوة، وبيقفل لما ميبقاش فيه حاجة ترجع.
+- «مسح الصفحة» بيمسح الصفحة وبعد كده مفيش حاجة ترجع بالغلط من المسح.
+- باقي أزرار الورقة (تراجع، ممحاة، OCR، اللون) اتأكدنا إنها بتشتغل، واتأكدنا كمان إن الورقة
+  نفسها مابتتقفلش قبل ما الضغطة توصل للزرار.
+
+### What was wrong (technical)
+`ink-plus.js` replaced `#undo`'s `onclick` with a handler that pops the last stroke and rewrites
+storage, but never recorded what it removed. The app's original undo (which pushed the old array
+into `redoHistory`) was therefore gone, and `#redo21` — which reads `redoHistory` — always found an
+empty stack and returned early. So undo worked and redo could never work.
+Fix: ink-plus keeps its own per-page redo stack (`ipRedo`, keyed by `ink:<file>:<page>`), fed by
+undo, consumed by redo, capped at 60 entries, and cleared by `clear21`. Undo and redo now also say
+«مفيش خطوة ترجعها» / «مفيش حاجة ترجعها» when there is nothing to do instead of failing silently.
+
+### Verified (headless Chrome 390x844, real touch taps on the sheet buttons)
+Seeded two strokes on page 1 of an 8-page PDF, then tapped the buttons in the «المزيد» sheet:
+- تراجع: 2 -> 1 -> 0, then «مفيش خطوة ترجعها»
+- إعادة: 0 -> 1 -> 2, then «مفيش حاجة ترجعها»
+- مسح الصفحة: 2 -> 0, and undo/redo afterwards stay at 0
+- ممحاة: switches to eraser mode (status «الممحاة: امسح على الجزء اللي عايزه بس», button goes primary)
+- OCR: closes the sheet and opens its own choice box («الصفحة اللي قدامي / كل الصفحات»), and a run
+  on one page finished with «خلص الـOCR — راجع النص»
+Sweep of every button in the dock sheet: all respond, no exceptions, console clean.
+
 ## v122 — 2026-12-12 (التكبير بإصبعين بيفضل على نفس الشريحة)
 
 ### What changed (for the user)
