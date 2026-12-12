@@ -30,23 +30,30 @@
   #thPanel header{display:flex;align-items:center;gap:8px;font-weight:750;padding:2px 4px}
   #thPanel header span{flex:1;text-align:center;display:block}
   #thPanel header button{width:38px;height:38px;border-radius:12px;border:0;background:var(--accent-soft,#eef1f7);color:var(--ink);font-size:16px}
-  #thGrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 2px 20px}
+  #thGrid{flex:1;min-height:0;overflow:auto;display:grid;align-content:start;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 2px 20px}
   #thGrid button{border:0;background:var(--surface,#fff);border-radius:10px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:0 1px 4px #0001}
   #thGrid button.on{outline:2px solid var(--accent,#6156db)}
   #thGrid canvas{width:100%;height:auto;border-radius:6px;background:#fff}
   #thGrid i{font-style:normal;font-size:11px;color:var(--muted,#69758b);font-weight:700}`;
   document.head.append(css);
 
-  function close() { const el = $('thPanel'); if (el) el.remove(); open = false; }
+  let io = null;
+  function close() {
+    if (io) { try { io.disconnect(); } catch (e) {} io = null; }
+    const el = $('thPanel'); if (el) el.remove(); open = false;
+  }
 
   async function show() {
     if (open) { close(); return; }
     const name = (($('title') || {}).textContent || '').trim();
     if (!name) { say('افتح ملف الأول'); return; }
+    /* ملف PowerPoint مفتوح: بنستخدم مستند الشرائح نفسه بدل ما نفتحه بمحرك PDF */
+    const deck = window.__sha3rawySlides && window.__sha3rawySlides.currentDoc
+      ? window.__sha3rawySlides.currentDoc() : null;
     const lib = window.pdfjsLib;
-    if (!lib) { say('المحرّك لسه بيجهز'); return; }
+    if (!deck && !lib) { say('المحرّك لسه بيجهز'); return; }
     const rec = await currentRecord();
-    if (!rec || !rec.data) { say('مش لاقي الملف في المكتبة'); return; }
+    if (!deck && (!rec || !rec.data)) { say('مش لاقي الملف في المكتبة'); return; }
     open = true;
     const panel = document.createElement('div');
     panel.id = 'thPanel';
@@ -55,11 +62,13 @@
     $('thClose').onclick = close;
     const grid = $('thGrid');
     const cur = +(($('page') || {}).textContent || '').split('/')[0].trim() || 0;
-    let doc = null;
-    try {
-      const bytes = rec.data instanceof ArrayBuffer ? new Uint8Array(rec.data) : new Uint8Array(rec.data);
-      doc = await lib.getDocument({ data: bytes.slice(0) }).promise;
-    } catch (e) { say('مش قادر أقرا الملف'); close(); return; }
+    let doc = deck || null;
+    if (!doc) {
+      try {
+        const bytes = rec.data instanceof ArrayBuffer ? new Uint8Array(rec.data) : new Uint8Array(rec.data);
+        doc = await lib.getDocument({ data: bytes.slice(0) }).promise;
+      } catch (e) { say('مش قادر أقرا الملف'); close(); return; }
+    }
     const n = doc.numPages;
     for (let i = 1; i <= n; i++) {
       const b = document.createElement('button');
@@ -79,23 +88,37 @@
       grid.append(b);
       if (i % 3 === 1) await new Promise(r => setTimeout(r, 0));
     }
-    /* الرسم على مراحل عشان الصفحة تفضل مستجيبة */
-    (async () => {
-      for (const b of [...grid.querySelectorAll('button')]) {
-        if (!b.isConnected) return;
-        const pg = +b.dataset.page;
-        const c = b.querySelector('canvas');
-        try {
-          const page = await doc.getPage(pg);
-          const base = page.getViewport({ scale: 1 });
-          const v = page.getViewport({ scale: Math.min(120 / base.width, 90 / base.height) });
-          c.width = Math.round(v.width);
-          c.height = Math.round(v.height);
-          await page.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
-          try { paintInk(c, pg, rec.id); } catch (e) {}
-        } catch (e) {}
-      }
-    })();
+    /* بنرسم اللي على الشاشة بس: ملف 300 صفحة كان بيرسم 300 صورة مرة واحدة،
+       فالشبكة كانت بتتقل على الموبايل. الباقي بيترسم لما تنزل عليه. */
+    const paintOne = async b => {
+      if (!b.isConnected || b.dataset.done) return;
+      b.dataset.done = '1';
+      const pg = +b.dataset.page;
+      const c = b.querySelector('canvas');
+      try {
+        const page = await doc.getPage(pg);
+        const base = page.getViewport({ scale: 1 });
+        /* بنرسم بدقة مضاعفة والـCSS بيصغّرها، عشان الصورة تبان نضيفة على شاشة 2x */
+        const v = page.getViewport({ scale: Math.min(240 / base.width, 180 / base.height) });
+        c.width = Math.round(v.width);
+        c.height = Math.round(v.height);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+        try { if (rec) paintInk(c, pg, rec.id); } catch (e) {}
+      } catch (e) { delete b.dataset.done; }
+    };
+    if (typeof IntersectionObserver === 'function') {
+      io = new IntersectionObserver(es => {
+        for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); paintOne(e.target); }
+      }, { root: grid, rootMargin: '400px' });
+      [...grid.querySelectorAll('button')].forEach(b => io.observe(b));
+    } else {
+      (async () => {
+        for (const b of [...grid.querySelectorAll('button')]) {
+          if (!b.isConnected) return;
+          await paintOne(b);
+        }
+      })();
+    }
   }
 
 
