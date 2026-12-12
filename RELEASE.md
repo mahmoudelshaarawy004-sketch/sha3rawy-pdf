@@ -1,5 +1,39 @@
 # sha3rawy PDF — release notes
 
+## v124 — 2026-12-12 (بتشوف الأداة الشغالة، و OCR بيقرا الصفحة اللي قدامك)
+
+### What changed (for the user)
+- شارة صغيرة فوق الشاشة بتقول لك انت شغال بإيه دلوقتي: «قلم» أو «تظليل» أو «ممحاة»،
+  ومعاها نقطة بلون القلم. الضغط على الشارة بيفصل الأداة.
+- شريط أدوات الحبر (تراجع / ممحاة / إعادة / مسح الصفحة / OCR) كان قاعد فوق شريط التنقل
+  بالظبط وبيغطي رقم الصفحة وأزرار التالي والسابق؛ بقى فوقه ومش بيتلاقى معاه.
+- OCR في القراءة المتصلة كان بيقرا الصفحة الأولى ويحفظ نصها باسم الصفحة اللي انت واقف عليها؛
+  بقى بيقرا الصفحة اللي على الشاشة فعلاً ويحفظها في مكانها الصح.
+- «مسح الصفحة» بيقول «اتمسحت الصفحة» بعد ما يمسح.
+
+### What is in this release (technical)
+- `tool-chip.js` (new): a small pill above the reader showing the armed tool. It watches the
+  `primary` class on `#draw` / `#highlight` / `#erase21` / `#ipErase` with a MutationObserver plus a
+  800 ms fallback, shows the pen colour from `#color`, hides itself outside reading and while the
+  search bar is open, and disarms by clicking the armed button.
+- `file-guard.js`: loads `tool-chip.js` at the end of the loader chain; `sha3rawy-sw.js` precaches it.
+- `theme.css`: `#reader>.inkbar` moved to `bottom:152px` (it was sharing `bottom:92px` with the pager,
+  measured rects: pager 700..752, inkbar 694..750 before, 636..692 after) and hidden while searching.
+- `ocr.js`: new `pageCanvas()` returns the canvas of the current `.cp` slot in continuous mode
+  (with a short wait for it to be drawn) instead of `#canvas`, which held the last single-page render.
+  Measured before: on page 5 the OCR stored page 1 text under `ocr:<file>:5`. After: page 5 text under page 5.
+- `ink-plus.js`: `clear21` now reports «اتمسحت الصفحة».
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v124`; `update-prompt.js` PAGE_VERSION 124.
+
+### Verified (headless Chrome 390x844, dpr 2)
+- chip: idle hidden; «قلم ×» with the pen colour; «تظليل ×» with the yellow dot; «ممحاة ×»; tapping
+  the chip disarms and it disappears
+- bars: pager 700..752, ink bar 636..692, dock 764..836 — no overlap
+- OCR on page 5 of a 300-page file in continuous mode: stored `page 5 => Lecture 1 — Respiratory
+  volumes / Slide 5 of 300` (matches the page), status «خلص الـOCR — راجع النص»
+- «مسح الصفحة» -> status «اتمسحت الصفحة»
+- console clean
+
 ## v123 — 2026-12-12 (زرار «إعادة» بقى يرجّع اللي شلته)
 
 ### What changed (for the user)
