@@ -146,7 +146,10 @@
       slideText.clear();
       setTimeout(wirePagetext, 0);
       return doc;
-    }
+    },
+    /* البحث جوه الملف (find-all.js) بيسأل: في مستند شرائح مفتوح؟ لو أيوه يدوّر فيه
+       بدل ما يحاول يفتح الملف بمحرك PDF ويفشل. */
+    currentDoc() { return activeDoc; }
   };
   window.__sha3rawySlidesEnabled = true;
 
