@@ -164,11 +164,89 @@ let pinch=null, zoomSettling=false, suppressTapUntil=0;const vp=$('viewport');co
 function midpoint(t){return {x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2}}
 function zoomAnchor(x,y){/* التكبير بيفضل على الصفحة اللي انت فيها. قبل كده كان بياخد الصفحة اللي تحت نص الإصبعين، وشرائح العرض قصيرة فبيبان منها كذا واحدة، فالتكبير كان بيقفز للي بعدها. لو النقطة برة الصفحة الحالية بنثبّت على أولها فالشريحة تفضل مكانها. */const el=continuousMode?slots[page-1]:$('sheet');if(!el)return null;const r=el.getBoundingClientRect(),v=vp.getBoundingClientRect();/* صفحة قصيرة (شريحة عرض) بتاخد الشاشة كلها: بنثبّت أولها عشان تفضل مكانها */const fits=r.height<=v.height;const inside=!continuousMode||(y>=r.top&&y<=r.bottom);const top=fits||!inside;return {n:continuousMode?+el.dataset.page:page,fx:Math.max(0,Math.min(1,(x-r.left)/r.width)),fy:top?0:Math.max(0,Math.min(1,(y-r.top)/r.height)),x:x-v.left,y:(top?r.top:y)-v.top}}
 function restoreAnchor(a){/* الإصبعين بيسيبوا transform تكبير مؤقت على الحاوية؛ لو قِسنا بيه بندي إزاحة غلط فالقارئ بيقفز لصفحة تانية. بنشيله قبل القياس. */try{continuousPages.style.transform='';$('sheet').style.transform=''}catch(err){}const el=continuousMode?slots[a.n-1]:$('sheet');if(!el)return;const r=el.getBoundingClientRect(),v=vp.getBoundingClientRect();vp.scrollLeft+=r.left-v.left+r.width*a.fx-a.x;vp.scrollTop+=r.top-v.top+r.height*a.fy-a.y;page=a.n;sweepSlots();}
-async function applyZoom(z,a){if(zoomSettling||busy||!doc)return;zoomSettling=true;clearTimeout(scrollTimer);try{zoom=Math.max(.5,Math.min(3,z));if(a)page=a.n;if(continuousMode)await startContinuous(a);else {await render();if(a)restoreAnchor(a)}}finally{zoomSettling=false;clearTimeout(scrollTimer);$('page').textContent=page+' / '+doc.numPages;$('pagejump').value=page;write('page:'+key,page)}}
-vp.addEventListener('touchstart',e=>{if(e.touches.length!==2||mode||busy||zoomSettling||!doc)return;e.preventDefault();clearTimeout(scrollTimer);touchPick=null;const m=midpoint(e.touches),el=continuousMode?continuousPages:$('sheet'),r=el.getBoundingClientRect();pinch={start:distance(e.touches),ratio:1,anchor:zoomAnchor(m.x,m.y),el};el.style.transformOrigin=`${m.x-r.left}px ${m.y-r.top}px`;hidePop();getSelection()?.removeAllRanges()},{passive:false});
-vp.addEventListener('touchmove',e=>{if(!pinch)return;e.preventDefault();if(e.touches.length!==2)return;pinch.ratio=Math.max(.5/zoom,Math.min(3/zoom,distance(e.touches)/Math.max(1,pinch.start)));if(!pinch.frame)pinch.frame=requestAnimationFrame(()=>{if(pinch){pinch.frame=0;pinch.el.style.transform=`scale(${pinch.ratio})`}})},{passive:false});
-function endPinch(e){if(!pinch)return;if(e?.cancelable)e.preventDefault();if(e?.touches?.length)return;const p=pinch;pinch=null;cancelAnimationFrame(p.frame);suppressTapUntil=performance.now()+400;const pr=applyZoom(zoom*p.ratio,p.anchor);(pr&&pr.then?pr:Promise.resolve()).then(()=>{p.el.style.transform=''}).catch(()=>{p.el.style.transform=''});(pr&&pr.catch?pr:Promise.resolve()).catch(err=>status(err.message))}
-vp.addEventListener('touchend',endPinch,{passive:false});vp.addEventListener('touchcancel',()=>{if(pinch){pinch.el.style.transform='';pinch=null;suppressTapUntil=performance.now()+400}});
+let zoomQueue=Promise.resolve();
+/* صورة مؤقتة من اللي على الشاشة: بنكبّرها هي بدل الشجرة كلها، فالحركة تبقى فورية حتى لو الصفحات لسه بترسم. */
+function ghostSnapshot(){
+  if(!continuousMode||!slots.length)return null;
+  const v=vp.getBoundingClientRect();
+  if(!v.width||!v.height)return null;
+  const dpr=Math.min(devicePixelRatio,2);
+  const g=document.createElement('canvas');
+  g.width=Math.max(1,Math.ceil(v.width*dpr));g.height=Math.max(1,Math.ceil(v.height*dpr));
+  const ctx=g.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,g.width,g.height);
+  let drew=0;
+  for(const el of slots){
+    const r=el.getBoundingClientRect();
+    if(r.bottom<v.top||r.top>v.bottom||!r.width)continue;
+    const c=el.querySelector('canvas');
+    if(!c||!c.width)continue;
+    try{ctx.drawImage(c,(r.left-v.left)*dpr,(r.top-v.top)*dpr,r.width*dpr,r.height*dpr);drew++}catch(e){}
+  }
+  if(!drew)return null;
+  g.id='pinchGhost';
+  g.style.cssText='position:fixed;left:'+v.left+'px;top:'+v.top+'px;width:'+v.width+'px;height:'+v.height+'px;z-index:9;pointer-events:none';
+  document.body.append(g);
+  return g;
+}
+function dropGhost(g){try{if(g&&g.parentNode)g.parentNode.removeChild(g);continuousPages.style.visibility=''}catch(e){}}
+async function applyZoom(z,a,ghost=null){
+  if(!doc)return;
+  zoomSettling=true;
+  try{
+    zoom=Math.max(.5,Math.min(3,z));
+    if(a)page=a.n;
+    if(continuousMode)await rescaleContinuous(a,ghost);
+    else{await render();if(a)restoreAnchor(a)}
+  }finally{
+    zoomSettling=false;clearTimeout(scrollTimer);
+    $('page').textContent=page+' / '+doc.numPages;$('pagejump').value=page;write('page:'+key,page);
+    if(ghost)dropGhost(ghost);
+  }
+}
+/* إعادة المقاس من غير ما نبني القارئ من الأول: بنغيّر مقاسات الشرائح وبنرسم اللي على الشاشة بس. */
+async function rescaleContinuous(a,ghost){
+  const active=doc;if(!active)return;
+  const token=++generation;
+  const base=(await active.getPage(1)).getViewport({scale:1});
+  if(token!==generation)return;
+  const width=Math.max(100,vp.clientWidth-4)*zoom,height=width*base.height/base.width;
+  for(const el of slots){el.style.width=width+'px';el.style.height=height+'px';unloadSlot(el)}
+  if(a){
+    const el=slots[a.n-1];
+    if(el){vp.scrollTop=Math.max(0,el.offsetTop+el.offsetHeight*a.fy-a.y);vp.scrollLeft=Math.max(0,el.offsetLeft+el.offsetWidth*a.fx-a.x)}
+    page=a.n;
+  }
+  const first=slots[page-1];
+  if(first)await Promise.race([loadSlot(first,token),new Promise(r=>setTimeout(r,1500))]);
+  const v=vp.getBoundingClientRect();
+  for(const el of slots){const r=el.getBoundingClientRect();if(r.bottom>v.top-300&&r.top<v.bottom+300)loadSlot(el,token)}
+}
+vp.addEventListener('touchstart',e=>{
+  if(e.touches.length!==2||mode||!doc)return;
+  e.preventDefault();clearTimeout(scrollTimer);touchPick=null;
+  const m=midpoint(e.touches);
+  const anchor=zoomAnchor(m.x,m.y);
+  const g=ghostSnapshot();
+  const target=g||(continuousMode?continuousPages:$('sheet'));
+  if(g)continuousPages.style.visibility='hidden';
+  const r=target.getBoundingClientRect();
+  pinch={start:distance(e.touches),ratio:1,anchor,ghost:g,target};
+  target.style.transformOrigin=((m.x-r.left)|0)+'px '+((m.y-r.top)|0)+'px';
+  hidePop();getSelection()?.removeAllRanges();
+},{passive:false});
+vp.addEventListener('touchmove',e=>{if(!pinch)return;e.preventDefault();if(e.touches.length!==2)return;pinch.ratio=Math.max(.5/zoom,Math.min(3/zoom,distance(e.touches)/Math.max(1,pinch.start)));if(!pinch.frame)pinch.frame=requestAnimationFrame(()=>{if(pinch){pinch.frame=0;pinch.target.style.transform='scale('+pinch.ratio+')'}})},{passive:false});
+function endPinch(e){
+  if(!pinch)return;
+  if(e?.cancelable)e.preventDefault();
+  if(e?.touches?.length)return;
+  const p=pinch;pinch=null;cancelAnimationFrame(p.frame);suppressTapUntil=performance.now()+400;
+  const z=zoom*p.ratio;
+  if(Math.abs(z-zoom)<.001){p.target.style.transform='';dropGhost(p.ghost);return}
+  zoomQueue=zoomQueue.then(()=>applyZoom(z,p.anchor,p.ghost)).catch(()=>{p.target.style.transform='';dropGhost(p.ghost)});
+}
+vp.addEventListener('touchend',endPinch,{passive:false});vp.addEventListener('touchcancel',()=>{if(pinch){const g=pinch.ghost;pinch.target.style.transform='';pinch=null;suppressTapUntil=performance.now()+400;dropGhost(g)}});
+
 
 let continuousMode=false, observer=null, generation=0, slots=[], scrollTimer;
 const continuousPages=document.createElement('div');continuousPages.id='continuousPages';vp.append(continuousPages);
@@ -180,7 +258,36 @@ function jumpContinuous(n){slots[n-1]?.scrollIntoView({block:'start'});}
    من الشاشة ولسه العدّاد قديم، فكانت الصفحات تفضل محمّلة والذاكرة توصل 270 ميجا
    على تابلت والمتصفح يقفل الصفحة. */
 function sweepSlots(){if(!continuousMode)return;const v=vp.getBoundingClientRect();for(const el of slots){if(!el||!el.isConnected)continue;const n=+el.dataset.page;if(!n||Math.abs(n-page)<=1)continue;const r=el.getBoundingClientRect();if(r.bottom>v.top-700&&r.top<v.bottom+700)continue;if(el.children.length){freeCanvases(el);el.replaceChildren();delete el.dataset.loading;delete el.dataset.ready}}}
-async function startContinuous(a=null){if(!doc||busy)return;stopContinuous();continuousMode=true;const token=generation, active=doc, initial=page;continuousPages.classList.add('on');vp.classList.add('continuous');$('continuous').classList.add('primary');let base=(await active.getPage(initial)).getViewport({scale:1});if(token!==generation)return;let width=Math.max(100,vp.clientWidth-4)*zoom,height=width*base.height/base.width;for(let n=1;n<=active.numPages;n++){let el=document.createElement('div');el.className='cp';el.dataset.page=n;el.style.width=width+'px';el.style.height=height+'px';continuousPages.append(el);slots.push(el)}observer=new IntersectionObserver(entries=>{for(const entry of entries){let el=entry.target;if(entry.isIntersecting&&!el.dataset.loading){el.dataset.loading='1';(async()=>{try{let p=await active.getPage(+el.dataset.page);if(token!==generation||!el.isConnected)return;let b=p.getViewport({scale:1}),v=p.getViewport({scale:width/b.width}),c=document.createElement('canvas'),dpr=Math.min(devicePixelRatio,2,Math.sqrt(4000000/(v.width*v.height)));c.width=Math.ceil(v.width*dpr);c.height=Math.ceil(v.height*dpr);el.style.height=v.height+'px';let tl=document.createElement('div');tl.className='textLayer';tl.style.setProperty('--scale-factor',v.scale);el.append(c,tl);await p.render({canvasContext:c.getContext('2d'),viewport:v,transform:[dpr,0,0,dpr,0,0]}).promise;let t=await p.getTextContent();await new pdfjs.TextLayer({textContentSource:t,container:tl,viewport:v}).render();if(token!==generation||!el.isConnected)return;attachInk(el);el.dataset.ready='1';}catch(e){el.textContent='تعذر عرض الصفحة';delete el.dataset.loading}})()}else if(!entry.isIntersecting&&el.dataset.ready==='1'&&el.children.length&&Math.abs(+el.dataset.page-page)>1){freeCanvases(el);el.replaceChildren();delete el.dataset.loading;delete el.dataset.ready}}},{root:vp,rootMargin:'500px'});slots.forEach(el=>observer.observe(el));if(a)restoreAnchor(a);else jumpContinuous(initial);status('قراءة متصلة');}
+/* تحميل شريحة واحدة، وتفريغها. الاتنين مستخدمين من المراقب ومن إعادة المقاس. */
+async function loadSlot(el,token){
+  if(!el||!el.isConnected||el.dataset.loading||el.dataset.ready||!doc)return;
+  const active=doc;
+  el.dataset.loading='1';
+  try{
+    const p=await active.getPage(+el.dataset.page);
+    if(token!==generation||!el.isConnected)return;
+    const b=p.getViewport({scale:1}),v=p.getViewport({scale:Math.max(1,el.offsetWidth)/b.width});
+    const c=document.createElement('canvas');
+    const dpr=Math.min(devicePixelRatio,2,Math.sqrt(4000000/(v.width*v.height)));
+    c.width=Math.ceil(v.width*dpr);c.height=Math.ceil(v.height*dpr);
+    el.style.height=v.height+'px';
+    const tl=document.createElement('div');tl.className='textLayer';tl.style.setProperty('--scale-factor',v.scale);
+    el.append(c,tl);
+    await p.render({canvasContext:c.getContext('2d'),viewport:v,transform:[dpr,0,0,dpr,0,0]}).promise;
+    const t=await p.getTextContent();
+    await new pdfjs.TextLayer({textContentSource:t,container:tl,viewport:v}).render();
+    if(token!==generation||!el.isConnected)return;
+    attachInk(el);el.dataset.ready='1';
+  }catch(e){if(el.isConnected)el.textContent='تعذر عرض الصفحة'}
+  finally{delete el.dataset.loading}
+}
+function unloadSlot(el){
+  if(!el)return;
+  if(el.children.length)freeCanvases(el);
+  el.replaceChildren();
+  delete el.dataset.loading;delete el.dataset.ready;
+}
+async function startContinuous(a=null){if(!doc||busy)return;stopContinuous();continuousMode=true;const token=generation, active=doc, initial=page;continuousPages.classList.add('on');vp.classList.add('continuous');$('continuous').classList.add('primary');let base=(await active.getPage(initial)).getViewport({scale:1});if(token!==generation)return;let width=Math.max(100,vp.clientWidth-4)*zoom,height=width*base.height/base.width;for(let n=1;n<=active.numPages;n++){let el=document.createElement('div');el.className='cp';el.dataset.page=n;el.style.width=width+'px';el.style.height=height+'px';continuousPages.append(el);slots.push(el)}observer=new IntersectionObserver(entries=>{for(const entry of entries){const el=entry.target;if(entry.isIntersecting){if(!el.dataset.ready)loadSlot(el,generation)}else if(el.dataset.ready==='1'&&el.children.length&&Math.abs(+el.dataset.page-page)>1)unloadSlot(el)}},{root:vp,rootMargin:'500px'});slots.forEach(el=>observer.observe(el));if(a)restoreAnchor(a);else jumpContinuous(initial);status('قراءة متصلة');}
 $('continuous').onclick=()=>{write('continuousPreference',!continuousMode);if(continuousMode){stopContinuous();render()}else startContinuous().catch(e=>{stopContinuous();status(e.message);render()})};
 vp.addEventListener('scroll',()=>{if(!continuousMode||pinch||zoomSettling)return;clearTimeout(scrollTimer);scrollTimer=setTimeout(async()=>{if(!continuousMode||pinch||zoomSettling)return;let top=vp.getBoundingClientRect().top;let el=slots.find(x=>x.getBoundingClientRect().bottom>top+20);if(!el)return;page=+el.dataset.page;sweepSlots();$('page').textContent=page+' / '+doc.numPages;$('pagejump').value=page;bookmarks();write('page:'+key,page);$('note').value=read('note:'+key+':'+page,'');let current=page,active=doc;try{let t=await (await active.getPage(current)).getTextContent();if(doc===active&&page===current)$('pagetext').value=t.items.map(x=>x.str).join(' ')}catch{}},120)});
 for(const id of ['ocr']){let old=$(id).onclick;$(id).onclick=e=>{if(continuousMode){stopContinuous();render();status('تم الرجوع إلى عرض الصفحة الواحدة؛ اضغط الأداة مرة أخرى');return}old?.(e)}}
