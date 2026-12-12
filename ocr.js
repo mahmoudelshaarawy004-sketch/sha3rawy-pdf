@@ -245,8 +245,31 @@
     return c;
   }
 
+  /* الصفحة اللي على الشاشة: في القراءة المتصلة الرسم بيتعمل في كانفس الصفحة نفسها،
+     والـ#canvas بيفضل على آخر صفحة اتقريت لوحدها — فكان الـOCR بيقرا صفحة تانية
+     ويحفظ نصها باسم الصفحة الغلط. */
+  function pageCanvas() {
+    const vp = $('viewport');
+    if (vp && vp.classList.contains('continuous')) {
+      const n = +(($('page') && $('page').textContent || '').split('/')[0].trim() || 0);
+      const cp = n ? document.querySelector('#continuousPages .cp[data-page="' + n + '"]') : null;
+      const c = cp && cp.querySelector('canvas');
+      if (c && c.width) return c;
+    }
+    return $('canvas');
+  }
+
   async function ocrCurrent(worker, pgOverride) {
-    const canvas = $('canvas');
+    let canvas = pageCanvas();
+    /* لو الصفحة لسه بترسم في القراءة المتصلة: بنستنى ثانية أو اتنين */
+    if (canvas && canvas !== $('canvas') && !canvas.width) canvas = null;
+    if (!canvas) {
+      for (let i = 0; i < 12 && !canvas; i++) {
+        await new Promise(r => setTimeout(r, 200));
+        const c = pageCanvas();
+        if (c && c.width) canvas = c;
+      }
+    }
     if (!canvas) return '';
     /* الأول على الصورة زي ما هي؛ لو النتيجة ضعيفة نعيدها على نسخة محسّنة
        وناخد الأحسن — كده الصفحات النضيفة مش بتتأثر */
