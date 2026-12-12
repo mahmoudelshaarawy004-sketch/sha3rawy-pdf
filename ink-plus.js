@@ -472,6 +472,8 @@
         if (prev) prev.call(cl, ev);
         const key = inkKey();
         if (key) ipRedo.delete(key);
+        const st = $('status');
+        if (st && key) st.textContent = 'اتمسحت الصفحة';
       };
     }
     const tb = d && d.parentElement;
