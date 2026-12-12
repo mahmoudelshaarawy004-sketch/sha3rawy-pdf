@@ -2,13 +2,13 @@
    بيقارن نسخة الصفحة اللي شغالة دلوقتي بنسخة عامل الخدمة المنشورة، ولو الجديدة
    أحدث بيطلع شريط «تحديث» بضغطة واحدة. */
 (() => {
-  const PAGE_VERSION = 118;
+  const PAGE_VERSION = 119;
   const $ = id => document.getElementById(id);
   let reg = null, bar = null, chip = null, offered = false;
 
   const css = document.createElement('style');
   css.textContent = `
-  #upChip{position:fixed;inset-inline-start:8px;bottom:84px;z-index:115;border:1px solid var(--line,#e2e8f2);
+  #upChip{position:fixed;inset-inline-start:8px;bottom:84px;z-index:60;border:1px solid var(--line,#e2e8f2);
     background:rgba(255,255,255,.92);color:var(--muted,#66738d);border-radius:999px;padding:3px 8px;
     font:700 10.5px var(--font,system-ui);opacity:.8;backdrop-filter:blur(6px)}
   #upBar{position:fixed;inset-inline:10px;bottom:84px;z-index:126;display:none;align-items:center;gap:8px;
