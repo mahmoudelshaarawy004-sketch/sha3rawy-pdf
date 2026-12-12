@@ -1,5 +1,42 @@
 # sha3rawy PDF — release notes
 
+## v128 — 2026-12-12 (سؤال الـOCR بقى بيظهر مرة واحدة ومش بيقفل الشاشة)
+
+### What changed (for the user)
+- أول ما يفتح محاضرة مصوّرة (صور من غير نص) كان بيطلع له سؤال الـOCR على الشاشة كلها بحجاب أسود،
+  وأي لمسة على الصفحة مكانت بتعمل حاجة لحد ما يجاوب. دلوقتي بقى بطاقة صغيرة فوق شريط الأدوات،
+  الصفحة تحتها شغالة عادي — يقرا ويكبّر ويسحب زي ما هو.
+- السؤال بيظهر مرة واحدة لكل ملف، وبيتذكر الجواب. لو سابه من غير جواب بيقفل لوحده بعد 12 ثانية
+  وما بيرجعش تاني لنفس الملف.
+- بعد كده فيه شارة صغيرة «OCR» تحت على الشمال، تفضل موجودة طول ما الصفحة اللي قدامه من غير نص،
+  والضغط عليها بيرجّع نفس البطاقة (صفحة واحدة / كل الصفحات). الشارة بتختفي أول ما الصفحة يبقى ليها نص.
+
+### What was wrong (technical)
+`offerForScanned()` in ocr.js built a fixed overlay with `inset:0`, a dimmed backdrop and z-index 126,
+so for the first seconds of every scanned lecture the whole reader was covered and every touch went
+to the overlay (a pinch started there did nothing). The "asked once per file" memory already worked
+(`ocrOffered:<id>` in localStorage) but `offeredFor` was only cleared when the overlay was still on
+screen, so after dismissing it the same session never re-evaluated and there was no way back to OCR
+except the small toolbar button.
+
+### Fix
+- The offer is now a compact card: `inset-inline:8px; bottom:120px; max-width:420px`, no backdrop, no
+  full-screen element, so touches anywhere else reach the reader. Measured 420x85 px on a tablet and
+  374x102 px on a phone.
+- The card auto-dismisses after 12 s and records the answer per file.
+- `watchLeave()` now clears `offeredFor` whenever the reader is left, so reopening a file re-checks it.
+- New `#ocrChip`: appears bottom-left only while reading a file that has no text layer on the current
+  page, the file's question was already answered, and OCR has not run for that page yet. Tapping it
+  reopens the same card.
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v128`; `update-prompt.js` PAGE_VERSION 128.
+
+### Verified (headless Chrome)
+- tablet 800x1280: card 420x85 at the bottom, reader interactive while it is up (pinch 796 -> 1221 px),
+  x closes it and the OCR chip appears, reopening the file shows no card and the chip, chip tap brings
+  the card back
+- phone 390x844: card 374x102, same flow, auto-hide after 12 s confirmed
+- console clean in every run; nothing else in the reader changed
+
 ## v127 — 2026-12-12 (التكبير بإصبعين بقى ناعم مش بيعلّق)
 
 ### What changed (for the user)
