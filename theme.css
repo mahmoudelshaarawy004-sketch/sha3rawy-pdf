@@ -322,3 +322,28 @@ body.uiSearchOn #reader>.bar:last-child{display:flex!important}
 
 /* شريط أدوات القارئ ملك القراءة بس: ما يطفوش على المكتبة ولوحة المذاكرة */
 body:not(.reading) #uiDock{display:none !important}
+
+/* ---------- شريط البحث جوه القارئ ----------
+   كان معتمد على إنه آخر عنصر في #reader (:last-child)، لكن mark-jump بيحط زرار
+   #jmFab بعده، فالقاعدة بقت مش بتنطبق: شريط البحث يفضل ظاهر ويركب فوق شريط
+   التنقل ويمنع زراير التالي/السابق/التكبير. بنستهدفه بشريط البحث نفسه. */
+#reader>.bar:has(>#search){
+  display:none!important;
+  position:fixed!important;
+  left:50%!important;right:auto!important;
+  transform:translateX(-50%)!important;
+  bottom:164px!important;
+  width:calc(100% - 28px)!important;max-width:420px!important;
+  padding:5px 8px!important;gap:6px!important;
+  border-radius:999px!important;
+  justify-content:flex-start!important;
+  background:var(--surface)!important;
+  box-shadow:0 0 0 1px var(--line),var(--shadow-lg);
+  z-index:8;
+}
+body.uiSearchOn #reader>.bar:has(>#search){display:flex!important}
+#reader>.bar:has(>#search) #search{flex:1;min-width:0;border-radius:999px!important}
+#reader>.bar:has(>#search) #find{
+  background:var(--accent)!important;color:var(--accent-ink)!important;
+  border-radius:999px!important;padding:9px 16px!important;font-weight:750!important;
+}
