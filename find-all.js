@@ -78,6 +78,11 @@
   async function docFor() {
     const name = (($('title') && $('title').textContent) || '').trim();
     if (!name) return null;
+    /* ملف PowerPoint مفتوح في القارئ: بندوّر جواه هو نفسه.
+       محرك PDF مش هيعرف يفتحه، فكان البحث بيقول "تعذر تجهيز البحث". */
+    const deck = window.__sha3rawySlides && window.__sha3rawySlides.currentDoc
+      ? window.__sha3rawySlides.currentDoc() : null;
+    if (deck && deck.numPages && deck.getPage) { myDoc = deck; myName = name; myId = ''; return deck; }
     if (myDoc && myName === name) return myDoc;
     if (myDoc && myDoc.destroy) { try { myDoc.destroy(); } catch (e) {} }
     myDoc = null; myName = ''; myId = '';
