@@ -1,4 +1,4 @@
-const CACHE = 'sha3rawy-study-v123';
+const CACHE = 'sha3rawy-study-v124';
 const SHELL = './sha3rawy-4.0.html';
 const PRECACHE = [
   './',
@@ -43,6 +43,7 @@ const PRECACHE = [
   './page-end-fix.js',
   './text-sheet.js',
   './thumbs.js',
+  './tool-chip.js',
   './theme.css',
   './ui.js',
 ];
