@@ -19,6 +19,7 @@
   body.reading #psCount{display:block}
   body.reading.psHide #psCount{display:none}
   #psCount small{font-weight:800;opacity:1;font-size:15px;margin:0 5px;color:var(--accent,#7c93ff)}
+  body.tools #psRail,body.tools #psCount{display:none!important}
   `;
   document.head.append(css);
 
