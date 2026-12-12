@@ -1,5 +1,28 @@
 # sha3rawy PDF — release notes
 
+## v121 — 2026-12-12 (شبكة الشرائح بقت تشتغل لكل الملفات)
+
+### What changed (for the user)
+- زرار «شرائح» (شبكة الصفحات) بقى يفتح ملفات PowerPoint كمان، مش الـPDF بس — بتشوف كل
+  الشرائح صور صغيرة وتدوس على أي واحدة تروحلها على طول، والشريحة اللي انت فيها محدّدة بإطار.
+- الشبكة بقت بتفتح فوراً في الملفات الطويلة: في ملف 300 صفحة كانت بترسم 300 صورة مرة واحدة
+  (تقيل على الموبايل)، دلوقتي بترسم اللي على الشاشة بس والباقي لما تنزل عليه.
+- صور الشرائح بقت أوضح (بترسم بدقة مضاعفة والـCSS بيصغّرها) والكارت بقى على مقاس الصورة.
+
+### What is in this release (technical)
+- `thumbs.js`: `show()` uses `window.__sha3rawySlides.currentDoc()` when a deck is open instead of
+  `pdfjsLib.getDocument` (which cannot read .pptx); painting moved from a sequential loop over all
+  pages to an IntersectionObserver inside `#thGrid` (`rootMargin:'400px'`), with `io.disconnect()`
+  in `close()`; `#thGrid` gets `min-height:0` (flex scroller) and `align-content:start`;
+  thumbnails render at min(240/w, 180/h) and are CSS-scaled down.
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v121`; `update-prompt.js` PAGE_VERSION 121.
+
+### Verified (headless Chrome 390x844, dpr 2)
+- 300-page PDF: grid opens in ~22 ms, 30 of 300 thumbnails painted at open (was 300), tapping
+  thumbnail 40 jumps to 40/300, search for a marker on page 287 finds it in ~1.5 s.
+- 7-slide deck: grid opens in ~11 ms with all 7 slide thumbnails, tapping slide 5 jumps to 5/7.
+- Console clean; a normal PDF still opens and scrolls.
+
 ## v120 — 2026-12-12 (PowerPoint opens directly)
 
 ### What changed (for the user)
