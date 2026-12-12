@@ -68,5 +68,6 @@
     .then(() => load('ocr.js'))
     .then(() => load('page-end-fix.js'))
     .then(() => load('text-sheet.js'))
-    .then(() => load('thumbs.js'));
+    .then(() => load('thumbs.js'))
+    .then(() => load('tool-chip.js'));
 })();
