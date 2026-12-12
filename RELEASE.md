@@ -1,5 +1,36 @@
 # sha3rawy PDF — release notes
 
+## v120 — 2026-12-12 (PowerPoint opens directly)
+
+### What changed (for the user)
+- ملفات PowerPoint (.pptx) بتتفتح جوه التطبيق على طول: بتختار الملف، بتظهر كارت في المكتبة،
+  وبتفتحه فتظهر الشرائح صفحات في نفس القارئ — تقلّب بينها بالسهم، تكبّر بالزرار أو بالصباعين،
+  العدّاد بيوريك صفحة كام من كام، الوضع الليلي شغال، والملف محفوظ على الجهاز ويفتح بدون إنترنت.
+- مش لازم تحوّل الشرائح لـ PDF الأول (التحويل لسه موجود في الكود كخيار تصدير، بس مش الطريق الوحيد).
+- شريط التنقل تحت (السابق / التالي / التكبير / Fit) كان مستخبي ورا شريط البحث ومش بيتداس عليه؛
+  اتصلّح وبقى ظاهر وشغال.
+- البحث جوه ملف الشرائح كان بيقول «تعذر تجهيز البحث»؛ بقى بيدوّر في كل الشرائح ويوديك للصفحة
+  ويلوّن الكلمة، عربي وإنجليزي.
+
+### What is in this release (technical)
+- `pptx-slides.js`: exposes `currentDoc()` so `find-all.js` can scan the open deck instead of trying
+  to open the .pptx with pdfjs.
+- `find-all.js`: `docFor()` returns the live slide document when one is open (numPages/getPage/getTextContent
+  already match the pdfjs shape), so search, hit counts, jump and highlight work on decks.
+- `theme.css`: the reader search row was targeted as `#reader>.bar:last-child`, but `mark-jump.js` appends
+  `#jmFab` after it, so the rule stopped matching and the search row sat on top of the pager bar
+  (`elementFromPoint` on #next/#plus returned #search). Now targeted with `#reader>.bar:has(>#search)`,
+  hidden unless `body.uiSearchOn`, and lifted to `bottom:164px` so both rows are usable.
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v120`; `update-prompt.js` PAGE_VERSION 120.
+
+### Verified (headless Chrome, 390x844 and 360x800, device scale 2)
+- 7-slide deck and an 8-slide deck with a SmartArt diagram: card appears in the library with a thumbnail,
+  opens as pages, arrow paging 1->2->3, zoom 386->463->540 px, pinch 386->1004 px, page counter, night mode,
+  search finds "Frank" on slide 2 and «الانقباض» on slide 6 with the word highlighted, deck reopens with
+  the network off, a normal PDF still opens, console clean.
+- Test decks: /downloads/work/decks/deck-real.pptx (title, bullets, 4 images, table, chart, Arabic, full-bleed)
+  and deck-smartart.pptx (same plus a hand-built SmartArt part with drawing1.xml).
+
 ## v119 — 2026-12-12 (first batched release)
 
 Published state of the live links:
