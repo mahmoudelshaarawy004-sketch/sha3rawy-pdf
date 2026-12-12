@@ -1,5 +1,39 @@
 # sha3rawy PDF — release notes
 
+## v126 — 2026-12-12 (مساعد المذاكرة بقى نضيف على الموبايل)
+
+### What changed (for the user)
+- لما تفتح «مساعد المذاكرة» على الموبايل، كان شريط السحب اللي على اليمين وشارة النسخة بيظهروا فوق
+  اللوحة — الشريط كان بيتغطى على زرار «قاموس». دلوقتي كل أدوات القارئ بتختفي وانت جوه اللوحة.
+- كان زرار «× إغلاق» و عنوان «مساعد المذاكرة» مستخبيين ورا شريط العنوان فوق، فمكانش فيه طريقة واضحة
+  تقفل بيها اللوحة غير إنك تدوس «...» تاني. دلوقتي الزرار والعنوان ظاهرين تحت الشريط.
+- كان فيه مستطيل فاضي رمادي فوق ملاحظة القاموس، بيبان كأن اللوحة ناقصة حاجة. اتشال.
+
+### What was wrong (technical)
+- `page-scrubber.js` rail is `position:fixed; z-index:40`, `update-prompt.js` `#upChip` is `z-index:60`,
+  and `#assistant` is `z-index:20`, so the reader chrome painted over the panel and the rail's 24 px
+  thumb sat on top of the «قاموس» button (a tap there grabbed the scrubber).
+- `.readerhead` is `position:relative; z-index:30` and 54 px tall, so on a phone it painted over the
+  top of the fixed panel: `#closeTools` sat at y 19-64 and `elementFromPoint` on its centre returned
+  the header, i.e. the close button could not be tapped at all.
+- `#result` renders as a light pill and had no `:empty` rule, so an empty dictionary result showed as
+  a stray grey bar above `#dictNote`.
+
+### Fix
+- `body.tools` hides `#psRail`, `#psCount` (page-scrubber.js), `#upChip` (update-prompt.js) and
+  `#toolChip` (tool-chip.js); everything comes back when the panel closes.
+- `@media(max-width:899px){body.tools #assistant{padding-top:74px}}` pushes the panel's own header
+  below the reader header, so «× إغلاق» and the title are visible and tappable.
+- `#result:empty{display:none}`.
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v126`; `update-prompt.js` PAGE_VERSION 126.
+
+### Verified (headless Chrome, 390x844 dpr 2, 8-page PDF)
+- panel open: `#psRail`, `#psCount`, `#upChip` all `display:none`; panel closed: all back
+- `#closeTools` now at y 75-120, `elementFromPoint` on its centre returns `closeTools`, and a real
+  touch tap on it closes the panel
+- `#result` hidden while empty, shows «1 نتيجة في القاموس / التهاب الكبد / hepatitis» after a lookup
+- chrome at 390 and 360 unchanged outside the panel; pinch and the armed-tool chip still work; console clean
+
 ## v125 — 2026-12-12 (التطبيق كان بيهنج لما تكبّر بإصبعين)
 
 ### What changed (for the user)
