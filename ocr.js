@@ -106,6 +106,7 @@
       if (!pg || pg === lastPage) return;
       lastPage = pg;
       setTimeout(restoreForCurrent, 700);
+      setTimeout(syncChip, 800);
     };
     const el = $('page');
     if (el && el.parentNode) new MutationObserver(tick).observe(el, { childList: true, characterData: true, subtree: true });
@@ -436,26 +437,66 @@
     if (txt.length > 20) return;
     const id = await fileId();
     if (!id) return;
-    if (get('ocrOffered:' + id)) return;
-    if (get(storeKey(id, 1))) return;
+    if (get('ocrOffered:' + id)) { syncChip(); return; }
+    if (get(storeKey(id, 1))) { syncChip(); return; }
     const total = totalPages();
     if (!total) return;
     offeredFor = name;
+    showOffer(id, total);
+  }
+
+  /* بطاقة صغيرة فوق شريط الأدوات، مش شاشة كاملة: القارئ بيفضل شغال تحتها.
+     لو سابها من غير ما يجاوب، بنقفلها لوحدها بعد 12 ثانية ومنسألوش تاني على نفس الملف. */
+  let offerTimer = null;
+  function hideOffer(id, remember) {
+    const c = $('ocrOffer');
+    if (c) c.remove();
+    clearTimeout(offerTimer);
+    if (remember && id) put('ocrOffered:' + id, '1');
+    syncChip();
+  }
+  function showOffer(id, total) {
     const old = $('ocrOffer');
     if (old) old.remove();
-    const box = document.createElement('div');
-    box.id = 'ocrOffer';
-    box.innerHTML = '<div class="ocrBox"><div class="ocrT">الملف ده صور من غير نص — أستخرج النص بالـOCR؟</div>' +
-      '<button type="button" data-o="all">كل الصفحات (' + total + ')</button>' +
+    clearTimeout(offerTimer);
+    const card = document.createElement('div');
+    card.id = 'ocrOffer';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', 'استخراج النص بالـOCR');
+    card.innerHTML = '<div class="ocT">الملف ده صور من غير نص — أستخرج النص؟</div>' +
+      '<div class="ocB">' +
       '<button type="button" data-o="one">الصفحة اللي قدامي</button>' +
-      '<button type="button" class="ocrX">مش دلوقتي</button></div>';
-    box.style.cssText = 'position:fixed;inset:0;z-index:126;background:rgba(10,16,28,.45);display:flex;align-items:flex-end';
-    box.onclick = e => {
+      '<button type="button" data-o="all">كل الصفحات (' + total + ')</button>' +
+      '<button type="button" class="ocX" aria-label="إغلاق">×</button>' +
+      '</div>';
+    card.onclick = e => {
       const o = e.target.closest('[data-o]');
-      if (o) { box.remove(); put('ocrOffered:' + id, '1'); (o.dataset.o === 'all' ? runAll : run)(); return; }
-      if (e.target === box || e.target.closest('.ocrX')) { box.remove(); put('ocrOffered:' + id, '1'); }
+      if (o) { hideOffer(id, true); (o.dataset.o === 'all' ? runAll : run)(); return; }
+      if (e.target.closest('.ocX')) hideOffer(id, true);
     };
-    document.body.append(box);
+    document.body.append(card);
+    offerTimer = setTimeout(() => hideOffer(id, true), 12000);
+  }
+  /* شارة صغيرة تحت على الشمال: تفضل موجودة بعد ما يقفل البطاقة، عشان يقدر يشغّل OCR وقت ما يحب */
+  async function syncChip() {
+    const chip = $('ocrChip');
+    const reading = document.body.classList.contains('reading');
+    const hasText = ((($('pagetext') || {}).value || '').trim().length > 20);
+    if (!reading || hasText || $('ocrOffer')) { if (chip) chip.remove(); return; }
+    const id = await fileId();
+    if (!id || !get('ocrOffered:' + id) || get(storeKey(id, pageNo()))) { if (chip) chip.remove(); return; }
+    if (chip) return;
+    const b = document.createElement('button');
+    b.id = 'ocrChip';
+    b.type = 'button';
+    b.textContent = 'OCR';
+    b.title = 'استخراج نص الصفحة بالـOCR';
+    b.onclick = async () => {
+      const n = await fileId();
+      if (!n) return;
+      showOffer(n, totalPages());
+    };
+    document.body.append(b);
   }
 
   /* لو خرج من الملف والورقة لسه مفتوحة، نقفلها ونرجّع الفرصة لو فتح الملف تاني */
@@ -464,9 +505,10 @@
     window.__ocrLeaveWatch = true;
     const check = () => {
       const box = $('ocrOffer');
-      if (box && !document.body.classList.contains('reading')) {
-        box.remove();
+      if (!document.body.classList.contains('reading')) {
+        if (box) box.remove();
         offeredFor = '';
+        syncChip();
       }
     };
     new MutationObserver(check).observe(document.body, {attributes: true, attributeFilter: ['class']});
@@ -476,13 +518,21 @@
     }, true);
   }
 
-  /* نفس الورقة بتاخد نفس شكل ورقة الاختيار */
+  /* بطاقة صغيرة + شارة OCR — مش شاشة كاملة، ومفيش خلفية بتمنع اللمس */
   const offerCss = document.createElement('style');
-  offerCss.textContent = `#ocrOffer .ocrBox{width:100%;background:var(--surface,#fff);border-radius:20px 20px 0 0;padding:16px 16px 22px;display:grid;gap:10px;font:600 14px/1.2 system-ui}
-  #ocrOffer .ocrT{font-size:13px;color:#5b6b7f;padding:2px 4px 6px}
-  #ocrOffer button{border:0;border-radius:14px;padding:15px;font:inherit;background:#eef1f7;color:#142638}
+  offerCss.textContent = `#ocrOffer{position:fixed;z-index:126;inset-inline:8px;bottom:120px;margin:0 auto;max-width:420px;
+    background:var(--surface,#fff);border:1px solid var(--line,#e2e8f2);border-radius:16px;padding:10px 12px;
+    box-shadow:0 10px 26px rgba(8,12,22,.22);font:600 13px/1.3 system-ui;direction:rtl}
+  #ocrOffer .ocT{color:#3c4a5c;padding:2px 2px 8px}
+  #ocrOffer .ocB{display:flex;gap:8px;align-items:center}
+  #ocrOffer button{border:0;border-radius:11px;padding:10px 12px;font:inherit;background:#eef1f7;color:#142638;flex:1}
   #ocrOffer button[data-o="all"]{background:#315de7;color:#fff}
-  #ocrOffer .ocrX{background:transparent;color:#5b6b7f}`;
+  #ocrOffer .ocX{flex:0 0 auto;background:transparent;color:#5b6b7f;font-size:17px;padding:6px 8px}
+  #ocrChip{position:fixed;z-index:125;inset-inline-end:8px;bottom:84px;border:1px solid var(--line,#e2e8f2);
+    background:rgba(255,255,255,.94);color:#4a5a6e;border-radius:999px;padding:4px 10px;
+    font:800 10.5px system-ui;letter-spacing:.4px;box-shadow:0 4px 12px rgba(8,12,22,.12);opacity:.92}
+  body:not(.reading) #ocrChip{display:none!important}
+  body.tools #ocrChip{display:none!important}`;
   document.head.append(offerCss);
 
   const titleEl = $('title');
@@ -490,5 +540,7 @@
 
   watchPage();
   watchLeave();
-  window.__sha3rawyOcr = { run, runAll, offerForScanned, _pp: { enhance: preprocess, binary: preprocessBinary } };
+  setTimeout(syncChip, 2500);
+  document.addEventListener('click', e => { const t = e.target; if (t && t.closest && t.closest('#back')) setTimeout(syncChip, 500); }, true);
+  window.__sha3rawyOcr = { run, runAll, offerForScanned, showOffer, syncChip, _pp: { enhance: preprocess, binary: preprocessBinary } };
 })();
