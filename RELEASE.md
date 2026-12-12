@@ -1,5 +1,41 @@
 # sha3rawy PDF — release notes
 
+## v125 — 2026-12-12 (التطبيق كان بيهنج لما تكبّر بإصبعين)
+
+### What changed (for the user)
+- التطبيق كان بيقفل الصفحة (شاشة سودة ورسالة من المتصفح) لما تكبّر بإصبعين في محاضرة طويلة على
+  تابلت. السبب إن صور الصفحات اللي عدّيتها كانت بتفضل محمّلة في الذاكرة، فالتكبير كان بيطلب
+  ذاكرة جديدة والتطبيق يقع. دلوقتي الصفحات البعيدة بتتفضّى أول ما تبعد، والتكبير بقى آمن.
+
+### What was wrong (technical)
+In the continuous reader, a page canvas was only released when the IntersectionObserver saw the
+slot leave the screen AND `Math.abs(slotPage - page) > 5`. That check used the module `page`, which
+is only updated by a 120 ms debounced scroll handler, so at the moment a slot left the screen `page`
+was still the old value and the condition was almost never true. Canvases therefore accumulated for
+the whole session. Measured on the live v124 build, 8-page lecture PDF, 800x1280 tablet at dpr 2:
+open 12 canvases / 60 MB, zoomed 2.2x 10 / 118 MB, after reading all 8 pages **20 / 271 MB**, and the
+next two-finger pinch ran with the tab already at 271 MB (its peak). On a tablet that is the renderer
+crash in his video.
+
+### Fix
+- `sweepSlots()`: releases any slot more than one page from the current page that is also more than
+  700 px outside the viewport. It runs right after the scroll handler recomputes `page`, and after
+  `restoreAnchor()` re-anchors the view on a zoom or a jump — so it uses the fresh page number.
+- `freeCanvases()`: sets `width/height = 0` on the canvases of a released slot before removing them,
+  so the backing store is freed immediately instead of waiting for GC. Used by the sweep and by
+  `stopContinuous()` (which runs at the start of every zoom rebuild, exactly when old and new
+  canvases would otherwise overlap).
+- Release window tightened from ±5 pages to ±1.
+- `attachInk()` no longer allocates a full-page ink canvas for pages that have no strokes (it still
+  creates it for pages that do, so saved ink renders exactly as before).
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v125`; `update-prompt.js` PAGE_VERSION 125.
+
+### Verified (headless Chrome, 800x1280 tablet viewport, dpr 2, 8-page lecture PDF)
+- open 8 canvases / 38 MB, zoomed 2.2x 7 / 72 MB, after reading all 8 pages 6 / **57 MB**, pinch peak 57 MB
+- drawing with the pen on an empty page still works (stroke stored, 235 ink px rendered)
+- a page that already has strokes still shows them (`.pageInk` 640 px after reopening the file)
+- pinch still zooms without changing pages; console clean
+
 ## v124 — 2026-12-12 (بتشوف الأداة الشغالة، و OCR بيقرا الصفحة اللي قدامك)
 
 ### What changed (for the user)
