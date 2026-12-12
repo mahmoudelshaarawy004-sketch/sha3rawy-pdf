@@ -171,6 +171,7 @@
   const maskC = document.createElement('canvas');
   const live = document.createElement('canvas');
   let raf = 0, swipe = null, hasMask = false, liveOn = false;
+  const ipRedo = new Map(); /* خطوات التراجع لكل صفحة، عشان زرار «إعادة» */
   let eraseR = 22; /* نصف قطر الممحاة بالـCSS px */
   const ERASE_SIZES = [12, 22, 34];
 
@@ -428,16 +429,49 @@
     addChevron('highlight', 'hl');
     addChevron('erase21', 'er');
     const d = $('draw'), h = $('highlight'), er = $('erase21'), un = $('undo');
+    /* تراجع/إعادة: كل واحد بيحتفظ بحالته. قبل كده التراجع هنا كان بياخد مكان
+       تراجع التطبيق اللي بيسجّل الإعادة، فزرار «إعادة» كان مابيرجّعش أي حاجة. */
     if (un && un.dataset.ip !== '3') {
       un.dataset.ip = '3';
       un.onclick = () => {
         const key = inkKey();
         if (!key) return;
         const a = read(key, []);
-        a.pop();
+        const s = $('status');
+        if (!a.length) { if (s) s.textContent = 'مفيش خطوة ترجعها'; return; }
+        let stack = ipRedo.get(key);
+        if (!stack) { stack = []; ipRedo.set(key, stack); }
+        stack.push(a.pop());
+        if (stack.length > 60) stack.shift();
         write(key, a);
         paint();
-        const s = $('status'); if (s) s.textContent = 'رجعت خطوة';
+        if (s) s.textContent = 'رجعت خطوة';
+      };
+    }
+    const re = $('redo21');
+    if (re && re.dataset.ip !== '3') {
+      re.dataset.ip = '3';
+      re.onclick = () => {
+        const key = inkKey();
+        if (!key) return;
+        const stack = ipRedo.get(key) || [];
+        const s = $('status');
+        if (!stack.length) { if (s) s.textContent = 'مفيش حاجة ترجعها'; return; }
+        const a = read(key, []);
+        a.push(stack.pop());
+        write(key, a);
+        paint();
+        if (s) s.textContent = 'رجعت اللي شلته';
+      };
+    }
+    const cl = $('clear21');
+    if (cl && cl.dataset.ip !== '3') {
+      cl.dataset.ip = '3';
+      const prev = cl.onclick;
+      cl.onclick = ev => {
+        if (prev) prev.call(cl, ev);
+        const key = inkKey();
+        if (key) ipRedo.delete(key);
       };
     }
     const tb = d && d.parentElement;
