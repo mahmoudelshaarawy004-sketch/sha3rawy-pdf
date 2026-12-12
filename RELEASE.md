@@ -1,5 +1,23 @@
 # sha3rawy PDF — release notes
 
+## v122 — 2026-12-12 (التكبير بإصبعين بيفضل على نفس الشريحة)
+
+### What changed (for the user)
+- لما تكبّر شريحة بإصبعين، القارئ بيفضل على نفس الشريحة ومش بينطقللي بعدها، والتكبير بيحصل عادي.
+- التصغير بإصبعين كمان بيفضل على نفس الشريحة.
+- التمرير بإصبع واحد لتحت/لفوق بين الشرائح زي ما هو، وأزرار السابق/التالي شغالة.
+
+### What was wrong (technical)
+Two separate faults in the pinch path, both in `sha3rawy-4.0.html`:
+1. `zoomAnchor()` picked the page under the midpoint of the two fingers (`slots.find(...)`). A 16:9 slide is ~217 px tall on a phone, so three or four slides are on screen and the midpoint is usually on the NEXT slide. The anchor page then became that slide, `applyZoom` set `page` to it and scrolled there. Now the anchor is always the current page (`slots[page-1]`); when the pinch point is outside it, or the page fits the screen (a slide), the anchor is the page's top edge, so the slide grows downward and stays put.
+2. `restoreAnchor()` measured the slot with `getBoundingClientRect()` while the pinch preview transform (`scale(ratio)` on `#continuousPages` / `#sheet`) was still applied, so the measured rect was scaled by the pinch ratio and the scroll correction was wrong (measured: slot height read as 1051 px instead of 478 at ratio 2.2, and 54 px instead of 109 at ratio 0.5). The transform is now cleared at the top of `restoreAnchor` before measuring. Both fixes are inside the two existing functions; nothing else in the shell changed.
+
+### Verified (headless Chrome, 390x844 and 360x800, dpr 2, real CDP two-finger gestures)
+- deck: pinch in at mid-screen 386 -> 849 px, page stays 1/7, slide top stays at 54 px; pinch on the slide itself, same; pinch out 386 -> 193 px, page stays; pinch after jumping to slide 3 stays on 3/7 with the slide top still at 54 px
+- one-finger vertical scroll still changes slides (3 -> 4), `#next` still works, page counter follows
+- PDF: pinch still zooms about the finger point (386 -> 849 px) and the page does not change
+- console clean at both sizes
+
 ## v121 — 2026-12-12 (شبكة الشرائح بقت تشتغل لكل الملفات)
 
 ### What changed (for the user)
