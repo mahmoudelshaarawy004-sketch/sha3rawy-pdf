@@ -1,5 +1,54 @@
 # sha3rawy PDF — release notes
 
+## v127 — 2026-12-12 (التكبير بإصبعين بقى ناعم مش بيعلّق)
+
+### What changed (for the user)
+- التكبير بإصبعين بقى ناعم: بدل ما كان بيعلّق ويسيب إطارات واقفة، الحركة بقت بتمشي مع صوابعك
+  من أول لحظة، والصفحة بتظهر بمقاسها الجديد في أقل من عُشر ثانية على الملفات العادية.
+- التطبيق بقى يقبل التكبير وهو لسه بيرسم الصفحة؛ قبل كده كان بيرفض الحركة خالص في الوقت ده.
+- الصفحات القديمة ما بقتش تترسم كلها من الأول مع كل تكبير: بس اللي على الشاشة.
+- عدّاد إطارات مخفي: اضغط مطوّل على شارة النسخة (v…) فيظهر عدّاد صغير (fps / أطول إطار / الذاكرة /
+  عدد الصفحات)، واضغط مطوّل تاني يقفل. عشان نقدر نقرا أرقام من جهازه هو.
+
+### What was wrong (technical)
+The pinch preview applied `transform: scale()` to `#continuousPages`, i.e. the whole continuous
+reader: 340,323 px tall on a 300-page lecture, 826,942 px after zooming in, with every rendered page
+canvas inside it. On a heavy scanned file that produced a 216-250 ms frame mid-gesture (measured), so
+the gesture visibly stalled. The commit then called `startContinuous()`, which tore the reader down
+and rebuilt all slots at the new scale, taking 151-556 ms before the page was back. `touchstart` also
+bailed out while the reader was busy (`busy || zoomSettling`), so a pinch started during a render was
+dropped entirely.
+
+### Fix
+- During the gesture the app now scales one snapshot bitmap of the visible area (`ghostSnapshot()`),
+  drawn from the visible page canvases into a single fixed canvas; the real reader is hidden for the
+  duration. One bitmap transform per frame instead of re-rastering a huge layer.
+- `touchstart` no longer refuses while a render is in flight: the preview follows the fingers from
+  the first frame, and the commit is queued (`zoomQueue`) so a second pinch is never dropped.
+- `rescaleContinuous()` replaces the full rebuild: it resizes the existing slots, re-anchors with
+  layout offsets, and re-renders only the slots on screen. The ghost stays up until the anchor page
+  is painted, so there is never a blank frame.
+- `loadSlot()` / `unloadSlot()` extracted so the IntersectionObserver and the rescale share one path.
+- New `frame-meter.js`: a hidden fps/worst-frame/memory/canvas-count pill, toggled by a 650 ms
+  long-press on the version chip (a normal tap still does the version check).
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v127`; `update-prompt.js` PAGE_VERSION 127.
+
+### Measured (headless Chrome, 800x1280 tablet viewport, dpr 2, real two-finger CDP gesture, 4 gestures each)
+| file | before: fps / p95 / longest frame / paint | after: fps / p95 / longest frame / paint |
+|---|---|---|
+| 300-page text lecture | 55-60 / 16.7-33.3 ms / 16.8-50 ms / 128-178 ms | 59-60 / 16.7-16.8 ms / 16.8-33.3 ms / 83-123 ms |
+| 40-page scanned lecture | 34-55 / 33-116.7 ms / 50-250 ms / 65-153 ms | 59-60 / 16.7-16.8 ms / 16.8-33.3 ms / 46-112 ms |
+| 20-page 300-dpi scan | 35-56 / 33-116.7 ms / 50-217 ms / 151-556 ms | 60 / 16.8 ms / 16.8 ms / 94-173 ms |
+The worst single frame during a pinch on a scanned file went from 250 ms to 16.8 ms.
+
+### Verified
+- pinch still works in both reader modes at 390 and 800 (continuous 386 -> 808 px, single page 812 -> 1164 px, 798 -> 1224 px, 1221 -> 1871 px)
+- ink drawn at zoom 1 stays on the same spot of the page after a 2.2x pinch: stroke bounding box
+  0.298/0.247 -> 0.298/0.247 in page-relative coordinates (re-rendered from stored strokes)
+- canvas memory still flat on the 300-page file: 73 MB while reading, 88 MB peak during the pinch
+  (the snapshot bitmap), 58 MB after; no crash
+- phone chrome unchanged at 390/360 (armed-tool chip, bars, panel close button); console clean everywhere
+
 ## v126 — 2026-12-12 (مساعد المذاكرة بقى نضيف على الموبايل)
 
 ### What changed (for the user)
