@@ -2,7 +2,7 @@
    بيقارن نسخة الصفحة اللي شغالة دلوقتي بنسخة عامل الخدمة المنشورة، ولو الجديدة
    أحدث بيطلع شريط «تحديث» بضغطة واحدة. */
 (() => {
-  const PAGE_VERSION = 128;
+  const PAGE_VERSION = 129;
   const $ = id => document.getElementById(id);
   let reg = null, bar = null, chip = null, offered = false;
 
@@ -31,17 +31,19 @@
     } catch (e) { return 0; }
   }
 
-  function showUpdate(v) {
+  /* تنبيه التحديث من غير رقم نسخة: الرقم مكانه الشارة، والشارة بتقول النسخة اللي شغالة فعلاً.
+     قبل كده كان بيكتب PAGE_VERSION + 1، فالصفحة اللي شغالة v128 كانت بتوري v129 ما نزلتش. */
+  function showHint() {
     if (offered || !bar) return;
     offered = true;
-    bar.querySelector('span').textContent = 'فيه نسخة جديدة (v' + v + ') — اضغط للتحديث';
+    bar.querySelector('span').textContent = 'فيه تحديث جاهز — اضغط للتحديث';
     bar.classList.add('on');
   }
 
   async function check() {
     try {
       const v = await swVersion();
-      if (v && v > PAGE_VERSION) showUpdate(v);
+      if (v && v > PAGE_VERSION) showHint();
       if (reg) await reg.update().catch(() => {});
     } catch (e) {}
   }
@@ -66,9 +68,10 @@
     chip.title = 'نسخة التطبيق — اضغط للتحديث';
     chip.onclick = async () => {
       const v = await swVersion();
-      if (v > PAGE_VERSION) { showUpdate(v); return; }
       const s = $('status');
-      if (s) s.textContent = 'أحدث نسخة مثبّتة على جهازك';
+      if (!v) { if (s) s.textContent = 'مش قادر أتأكد من النسخة دلوقتي'; return; }
+      if (v > PAGE_VERSION) { showHint(); return; }
+      if (s) s.textContent = 'أحدث نسخة مثبّتة على جهازك (v' + PAGE_VERSION + ')';
       try { if (reg) await reg.update(); } catch (e) {}
     };
     document.body.append(chip);
@@ -79,7 +82,8 @@
     mount();
     try { reg = await navigator.serviceWorker.getRegistration(); } catch (e) {}
     if (!reg) { try { reg = await navigator.serviceWorker.register('sha3rawy-sw.js'); } catch (e) { return; } }
-    if (reg.waiting && navigator.serviceWorker.controller) showUpdate(PAGE_VERSION + 1);
+    /* عامل خدمة مستني: منخمّنش رقم، بنقرا النسخة المنشورة فعلاً ونقارنها باللي شغال */
+    if (reg.waiting && navigator.serviceWorker.controller) check();
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
       if (!w) return;
@@ -91,6 +95,9 @@
     check();
     setInterval(check, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    /* رجوعه للتطبيق من تاب تاني: نعيد القراءة عشان الشارة ما تفضلش قديمة */
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
