@@ -1,5 +1,39 @@
 # sha3rawy PDF — release notes
 
+## v129 — 2026-12-12 (شارة النسخة بقت تقول النسخة الشغالة فعلاً)
+
+### What changed (for the user)
+- شارة النسخة تحت على اليمين بقت تقول النسخة اللي شغالة على جهازه فعلاً، ومش بتكتب رقم نسخة
+  لسه ما نزلتش. قبل كده لما يكون فيه تحديث مستني، كانت بتكتب الرقم اللي بعده (v129 مثلاً) وهو
+  لسه على v128.
+- لو فيه تحديث جاهز، بيطلع شريط صغير لوحده: «فيه تحديث جاهز — اضغط للتحديث» — من غير رقم نسخة،
+  عشان رقم النسخة يفضل في مكان واحد بس.
+- لو رجع للتطبيق من تاب تاني أو من الخلفية، الشارة بتعيد القراءة على طول بدل ما تفضل قديمة.
+
+### What was wrong (technical)
+`start()` called `showUpdate(PAGE_VERSION + 1)` whenever a service worker was waiting, so the page
+running v128 advertised v129, a version that had never been published. The number was invented in
+the UI, not read from the deployed worker.
+
+### Fix
+- `showUpdate(v)` became `showHint()`: fixed text «فيه تحديث جاهز — اضغط للتحديث», no version number.
+- The waiting-worker path now calls `check()`, which fetches the deployed `sha3rawy-sw.js` with
+  `cache: 'no-store'` and compares its real version to `PAGE_VERSION`. No fetch, no hint.
+- The chip still prints `PAGE_VERSION` (the running build) and its tap now reports
+  «أحدث نسخة مثبّتة على جهازك (vN)», or «مش قادر أتأكد من النسخة دلوقتي» when the fetch fails
+  instead of claiming it is up to date.
+- `check()` also runs on `focus` and `pageshow`, so a tab that comes back re-reads the version.
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v129`; `update-prompt.js` PAGE_VERSION 129.
+
+### Verified (local server, three states, headless Chrome at 390x844)
+| state | pill | hint bar |
+|---|---|---|
+| running the newest build (v129) | «v129» | hidden |
+| a newer worker waiting (v130 installed, page still v129) | «v129» | «فيه تحديث جاهز — اضغط للتحديث» |
+| just after pressing the hint and reloading | «v130» | hidden |
+Also: long-press on the pill still opens the frame meter, and a plain tap reports
+«أحدث نسخة مثبّتة على جهازك (v129)».
+
 ## v128 — 2026-12-12 (سؤال الـOCR بقى بيظهر مرة واحدة ومش بيقفل الشاشة)
 
 ### What changed (for the user)
