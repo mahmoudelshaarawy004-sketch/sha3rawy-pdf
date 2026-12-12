@@ -28,6 +28,7 @@
   #toolChip .x{opacity:.65;font-size:13px;font-weight:800;margin-inline-start:2px}
   body:not(.reading) #toolChip{display:none!important}
   body.uiSearchOn #toolChip{display:none!important}
+  body.tools #toolChip{display:none!important}
   #toolChip.hide{display:none!important}
   `;
   document.head.append(css);
