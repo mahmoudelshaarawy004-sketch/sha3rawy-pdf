@@ -31,16 +31,18 @@
   #ipBar .sw.er i{display:block;border-radius:50%;background:#334155}
   #ipBar small{font:700 11.5px var(--font,system-ui);color:var(--muted,#66738d);text-align:center}
   #color{display:none !important}
-  .ipCv{position:static!important;flex:0 0 auto;width:26px!important;height:52px!important;
+  .ipCv{position:static!important;flex:0 0 auto;width:22px!important;height:46px!important;
     border-radius:12px!important;border:1px solid var(--line,#e2e8f2)!important;background:var(--bg,#f4f6fb)!important;
-    display:grid!important;place-items:center!important;padding:0!important;margin-inline-start:5px!important;
+    display:grid!important;place-items:center!important;padding:0!important;margin-inline-end:2px!important;
     box-shadow:none!important;line-height:0!important}
   .ipCv::before{content:'';width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid var(--accent,#315de7)}
   .ipCv.on{background:#fff!important;border-color:var(--accent,#315de7)!important}
   #draw,#highlight{position:relative;overflow:visible}
-  #draw,#highlight,#erase21{flex:0 0 auto !important;min-width:58px !important}
+  #draw,#highlight,#erase21,#ipErase{flex:0 0 auto !important;min-width:48px !important;max-width:48px !important}
+  #bookmark,#uiDockMore{flex:0 0 auto !important;min-width:44px !important;max-width:44px !important}
   #draw,#highlight{position:relative;overflow:visible}
-  #draw,#highlight,#erase21{flex:0 0 auto !important;min-width:58px !important}
+  #draw,#highlight,#erase21,#ipErase{flex:0 0 auto !important;min-width:48px !important;max-width:48px !important}
+  #bookmark,#uiDockMore{flex:0 0 auto !important;min-width:44px !important;max-width:44px !important}
   `;
   document.head.append(css);
 
@@ -51,8 +53,8 @@
   function openPalette(which, anchor) {
     if (which === 'er') {
       bar.innerHTML = '<small>حجم الممحاة</small><div class="row">' +
-        ERASE_SIZES.map(v => '<button class="sw er' + (v === eraseR ? ' on' : '') + '" data-r="' + v + '">' +
-          '<i style="width:' + (v * 1.6) + 'px;height:' + (v * 1.6) + 'px"></i></button>').join('') + '</div>';
+        ERASE_SIZES.map(v => { const d = Math.min(28, Math.max(12, Math.round(v * 0.85))); return '<button class="sw er' + (v === eraseR ? ' on' : '') + '" data-r="' + v + '">' +
+          '<i style="width:' + d + 'px;height:' + d + 'px"></i></button>'; }).join('') + '</div>';
       bar.classList.add('on');
       const rr = anchor.getBoundingClientRect();
       const ww = bar.offsetWidth || Math.min(320, window.innerWidth - 16);
@@ -399,6 +401,8 @@
     $('highlight') && $('highlight').classList.toggle('primary', mode === 'highlight');
     const er = $('erase21');
     if (er) er.classList.toggle('primary', mode === 'erase');
+    const er2 = $('ipErase');
+    if (er2) er2.classList.toggle('primary', mode === 'erase');
     const s = $('status');
     if (s) s.textContent = mode === 'erase' ? 'الممحاة: امسح على الجزء اللي عايزه بس' : mode ? 'إصبع للرسم، إصبعين للتنقل' : '';
   }
@@ -415,7 +419,7 @@
     }
     if (t.closest('#draw')) { ev.preventDefault(); ev.stopPropagation(); setMode('pen'); return; }
     if (t.closest('#highlight')) { ev.preventDefault(); ev.stopPropagation(); setMode('highlight'); return; }
-    if (t.closest('#erase21')) { ev.preventDefault(); ev.stopPropagation(); setMode('erase'); return; }
+    if (t.closest('#erase21') || t.closest('#ipErase')) { ev.preventDefault(); ev.stopPropagation(); setMode('erase'); return; }
   }, true);
 
   /* ---------- الأزرار ---------- */
@@ -438,6 +442,26 @@
     }
     const tb = d && d.parentElement;
     if (tb && tb.dataset.ipScroll !== '1') { tb.dataset.ipScroll = '1'; tb.style.overflowX = 'auto'; tb.style.overflowY = 'visible'; tb.style.scrollbarWidth = 'none'; }
+    /* زرار الترجمة المستقل اتشال: الترجمة بقت من شريط التحديد، والمكان اتوزّع على الباقي */
+    const tr = $('trxPage');
+    if (tr && tr.dataset.ipGone !== '1') {
+      tr.dataset.ipGone = '1';
+      /* المكان اللي فضل من زر الترجمة بياخده زر الممحاة: مسحة واحدة توصلها */
+      if (!document.getElementById('ipErase')) {
+        const er = document.createElement('button');
+        er.id = 'ipErase';
+        er.type = 'button';
+        er.title = 'ممحاة';
+        er.setAttribute('aria-label', 'ممحاة');
+        er.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20H5l-2-2 11-11 6 6-7 7z"/><path d="M10 20h10"/></svg><span class="lb">ممحاة</span>';
+        er.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); setMode('erase'); };
+        const hl = $('highlight');
+        er.className = hl ? (hl.className || '').replace(/\bprimary\b/g, '').trim() : '';
+        tr.parentElement.insertBefore(er, tr);
+      }
+      tr.style.display = 'none';
+    }
+    if (tb) { tb.style.justifyContent = 'space-around'; tb.style.gap = '6px'; }
     ensureCanvas();
   }
   function reown() {
