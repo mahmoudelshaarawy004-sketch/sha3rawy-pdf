@@ -2,7 +2,7 @@
    بيقارن نسخة الصفحة اللي شغالة دلوقتي بنسخة عامل الخدمة المنشورة، ولو الجديدة
    أحدث بيطلع شريط «تحديث» بضغطة واحدة. */
 (() => {
-  const PAGE_VERSION = 125;
+  const PAGE_VERSION = 126;
   const $ = id => document.getElementById(id);
   let reg = null, bar = null, chip = null, offered = false;
 
@@ -14,6 +14,7 @@
   #upBar{position:fixed;inset-inline:10px;bottom:84px;z-index:126;display:none;align-items:center;gap:8px;
     background:var(--accent,#315de7);color:#fff;border-radius:14px;padding:10px 12px;
     box-shadow:0 8px 24px rgba(16,24,40,.24);font:700 12.5px var(--font,system-ui)}
+  body.tools #upChip{display:none!important}
   #upBar.on{display:flex}
   #upBar span{flex:1}
   #upBar button{border:0;background:#fff;color:var(--accent,#315de7);border-radius:10px;padding:8px 12px;
