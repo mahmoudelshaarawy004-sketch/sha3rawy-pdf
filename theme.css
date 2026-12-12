@@ -347,3 +347,8 @@ body.uiSearchOn #reader>.bar:has(>#search){display:flex!important}
   background:var(--accent)!important;color:var(--accent-ink)!important;
   border-radius:999px!important;padding:9px 16px!important;font-weight:750!important;
 }
+
+/* شريط أدوات الحبر كان قاعد فوق شريط التنقل بالظبط (الاتنين على bottom ~92px)،
+   فكان بيغطي رقم الصفحة وأزرار التالي/السابق. بنرفعه فوقه، وبنخفيه وقت البحث. */
+#reader>.inkbar{bottom:calc(152px + env(safe-area-inset-bottom))!important;z-index:8!important}
+body.uiSearchOn #reader>.inkbar{display:none!important}
