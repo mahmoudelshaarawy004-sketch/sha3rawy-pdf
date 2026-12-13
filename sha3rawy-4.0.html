@@ -231,7 +231,7 @@ vp.addEventListener('touchstart',e=>{
   const target=g||(continuousMode?continuousPages:$('sheet'));
   if(g)continuousPages.style.visibility='hidden';
   const r=target.getBoundingClientRect();
-  pinch={start:distance(e.touches),ratio:1,anchor,ghost:g,target};
+  pinch={start:distance(e.touches),ratio:1,anchor,ghost:g,target};document.body.classList.add('pinching');
   target.style.transformOrigin=((m.x-r.left)|0)+'px '+((m.y-r.top)|0)+'px';
   hidePop();getSelection()?.removeAllRanges();
 },{passive:false});
@@ -240,12 +240,12 @@ function endPinch(e){
   if(!pinch)return;
   if(e?.cancelable)e.preventDefault();
   if(e?.touches?.length)return;
-  const p=pinch;pinch=null;cancelAnimationFrame(p.frame);suppressTapUntil=performance.now()+400;
+  const p=pinch;pinch=null;document.body.classList.remove('pinching');cancelAnimationFrame(p.frame);suppressTapUntil=performance.now()+400;
   const z=zoom*p.ratio;
   if(Math.abs(z-zoom)<.001){p.target.style.transform='';dropGhost(p.ghost);return}
   zoomQueue=zoomQueue.then(()=>applyZoom(z,p.anchor,p.ghost)).catch(()=>{p.target.style.transform='';dropGhost(p.ghost)});
 }
-vp.addEventListener('touchend',endPinch,{passive:false});vp.addEventListener('touchcancel',()=>{if(pinch){const g=pinch.ghost;pinch.target.style.transform='';pinch=null;suppressTapUntil=performance.now()+400;dropGhost(g)}});
+vp.addEventListener('touchend',endPinch,{passive:false});vp.addEventListener('touchcancel',()=>{if(pinch){const g=pinch.ghost;pinch.target.style.transform='';pinch=null;document.body.classList.remove('pinching');suppressTapUntil=performance.now()+400;dropGhost(g)}});
 
 
 let continuousMode=false, observer=null, generation=0, slots=[], scrollTimer;
