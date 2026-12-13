@@ -1,5 +1,47 @@
 # sha3rawy PDF — release notes
 
+## v130 — 2026-12-13 (مراجعة القارئ: بطاقة الـOCR ما بقتش تطلع وسط التكبير)
+
+### What changed (for the user)
+- بطاقة الـOCR ما بقتش تطلع وانت لسه بتكبّر بإصبعين أو وانت فاتح مساعد المذاكرة. قبل كده كانت
+  بتظهر فوق صوابعك في نص الحركة. دلوقتي بتستنى لحد ما تسيب الصفحة أو تقفل اللوحة وبعدين تطلع.
+- مراجعة كاملة للقارئ على تابلت: الفتح والسحب والتكبير، والذاكرة، ومكان القراءة. كل حاجة اتقاست
+  والنتايج تحت.
+
+### What was wrong (technical)
+`offerForScanned()` showed its card 1.6 s after a scanned file opened, with no regard for what the
+reader was doing. Measured on the live build with a held two-finger pinch: the card appeared while
+the gesture was still running (`#ocrOffer` present and `#pinchGhost` present at the same time).
+
+### Fix
+- The shell now marks `body.pinching` for the duration of a pinch gesture (added on pinch start,
+  removed on touchend and touchcancel).
+- `showOffer()` refuses to show while `body.pinching`, while a pinch ghost exists, while the study
+  panel is open (`body.tools`) or while another OCR chooser is up; it retries every 500 ms up to 40
+  times and gives up quietly after that (the OCR chip is still there).
+- `syncChip()` also stays out of the way during a gesture.
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v130`; `update-prompt.js` PAGE_VERSION 130.
+
+### Care pass measurements (headless Chrome, tablet 800x1280 dpr 2, live build v129 for the "before" numbers)
+Big scanned lecture (120 pages, 15.3 MB of scanned page images):
+- controls ready 385 ms, first page painted 409 ms
+- memory 55 MB at open, 45 MB after four pinches, 38 MB after jumping to page 120 (no growth)
+- four pinches back to back: 59.6 fps, p95 16.7 ms, longest frame 50 ms, zero frames over 50 ms
+300-page text lecture, long session:
+- 69 MB at open, 82 MB after twelve page jumps, 48 MB after six pinches, 48 MB after further jumps
+- six pinches back to back: 59.5 fps, p95 16.7 ms, longest frame 33.5 ms, zero frames over 50 ms
+- scrolling: 60 fps, longest frame 16.8 ms
+Reading position:
+- page 240 -> full page reload -> continue strip «وقفت عند صفحة 240» -> reopening lands on 240
+- page 90 -> background the tab and come back -> same page and same scroll offset (100,965 px), no loss
+- page 150 -> pinch to 2.2x -> back to the library -> reopen -> still 150
+Rotation: portrait -> landscape -> portrait keeps the page and the zoom (796 -> 2297 -> 1433 px wide)
+Scrubber: dragging the rail to 70% lands on page 208 of 300
+Other reader paths re-checked on the same build: search finds a marker and jumps (page 287), bookmark
+appears in the list as «صفحة 77», +/Fit buttons zoom and reset, the tool bar buttons are all present.
+OCR card after the fix: does not appear during a held pinch, appears about a second after release;
+does not appear while the study panel is open, appears after closing it.
+
 ## v129 — 2026-12-12 (شارة النسخة بقت تقول النسخة الشغالة فعلاً)
 
 ### What changed (for the user)
