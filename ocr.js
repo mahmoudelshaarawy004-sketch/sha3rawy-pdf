@@ -455,7 +455,16 @@
     if (remember && id) put('ocrOffered:' + id, '1');
     syncChip();
   }
-  function showOffer(id, total) {
+  /* مش بنطلع البطاقة وسط حركة إيد: لو فيه pinch شغال بنستنى لحد ما يخلص.
+     قبل كده كانت بتطلع فوق الصوابع في نص التكبير. */
+  function gestureBusy() {
+    return document.body.classList.contains('pinching') || !!$('pinchGhost')
+      || document.body.classList.contains('tools') || !!$('ocrChoice');
+  }
+  function showOffer(id, total, tries) {
+    tries = tries || 0;
+    if (gestureBusy() && tries < 40) { clearTimeout(offerTimer); offerTimer = setTimeout(() => showOffer(id, total, tries + 1), 500); return; }
+    if (gestureBusy()) return;
     const old = $('ocrOffer');
     if (old) old.remove();
     clearTimeout(offerTimer);
@@ -480,6 +489,7 @@
   /* شارة صغيرة تحت على الشمال: تفضل موجودة بعد ما يقفل البطاقة، عشان يقدر يشغّل OCR وقت ما يحب */
   async function syncChip() {
     const chip = $('ocrChip');
+    if (gestureBusy()) return;
     const reading = document.body.classList.contains('reading');
     const hasText = ((($('pagetext') || {}).value || '').trim().length > 20);
     if (!reading || hasText || $('ocrOffer')) { if (chip) chip.remove(); return; }
