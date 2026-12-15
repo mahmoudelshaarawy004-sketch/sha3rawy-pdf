@@ -98,7 +98,7 @@
     say('اتشال: ' + term);
   }
 
-  window.addEventListener('click', e => {
+  window.addEventListener('click', async e => {
     const go = e.target && e.target.closest ? e.target.closest('#teSumGo') : null;
     if (go) {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -111,7 +111,7 @@
     e.preventDefault(); e.stopImmediatePropagation();
     const term = x.parentElement.dataset.teTerm || '';
     if (!term) return;
-    if (confirm('تحذف «' + term + '» من المصطلحات المحفوظة؟')) removeTerm(term);
+    if (await window.__sha3rawyConfirm('تحذف «' + term + '» من المصطلحات المحفوظة؟', 'احذف')) removeTerm(term);
   }, true);
 
   /* ضغطة طويلة = علّم/شيل علامة "محتاج مراجعة" */
