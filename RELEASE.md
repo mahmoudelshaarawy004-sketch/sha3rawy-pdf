@@ -1,5 +1,37 @@
 # sha3rawy PDF — release notes
 
+## v131 — 2026-12-13 (تأكيد الحذف والمسح جوه التطبيق بدل نافذة المتصفح)
+
+### What changed (for the user)
+- «مسح الصفحة»، «حذف الملف»، «حذف المصطلح»، واستعادة النسخ: التأكيد بقى كارت جوه التطبيق
+  بنفس شكل باقي الشاشات، بدل نافذة المتصفح الرمادية. في التطبيق المثبّت على الشاشة (standalone)
+  نوافذ المتصفح دي مش بتظهر أصلاً، فالأزرار دي كانت بتسكت من غير ما تعمل حاجة.
+
+### What was wrong (technical)
+Seven destructive or consent actions called `window.confirm()`. In a standalone PWA (iOS in
+particular) `confirm` is not shown and returns false, so «مسح الصفحة» and «حذف الملف» did nothing
+there; in a browser tab it dropped a native grey dialog into a designed interface.
+
+### Fix
+- New `confirm-sheet.js` exposes `window.__sha3rawyConfirm(message, okLabel, {safe})`, a promise-based
+  in-app card (dark-mode aware, Escape and backdrop tap cancel, focus returned to the previous element).
+- Replaced every `confirm()` call: clear page, delete file, delete extra file, delete saved term,
+  the three restore flows (marked `safe` so the confirm button is blue, not red) and the two
+  MyMemory translation consents.
+- `file-guard.js` loads the module and `sha3rawy-sw.js` precaches it.
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v131`; `update-prompt.js` PAGE_VERSION 131.
+
+### Verified (headless Chrome, 390x844 and 800x1280)
+- clear page: tapping «مسح» in the المزيد sheet opens the card «مسح كل الكتابة من الصفحة الحالية؟»
+  with «امسح» / «إلغاء»; cancel keeps the strokes, confirm clears them and the status reads
+  «اتمسحت الصفحة»
+- delete file: card «حذف الملف من المكتبة؟»; cancel leaves the file, confirm removes it (1 -> 0 files)
+  at both phone and tablet sizes
+- the helper itself: resolves true/false correctly and closes on cancel
+- the المزيد sheet buttons fire (undo «مفيش خطوة ترجعها», eraser «الممحاة: امسح على الجزء اللي عايزه بس»,
+  redo «مفيش حاجة ترجعها»), so the old dead-button bug stays fixed
+- console clean; no other reader behaviour touched
+
 ## v130 — 2026-12-13 (مراجعة القارئ: بطاقة الـOCR ما بقتش تطلع وسط التكبير)
 
 ### What changed (for the user)
