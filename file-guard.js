@@ -70,5 +70,6 @@
     .then(() => load('text-sheet.js'))
     .then(() => load('thumbs.js'))
     .then(() => load('tool-chip.js'))
-    .then(() => load('frame-meter.js'));
+    .then(() => load('frame-meter.js'))
+    .then(() => load('confirm-sheet.js'));
 })();
