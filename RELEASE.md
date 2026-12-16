@@ -1,5 +1,57 @@
 # sha3rawy PDF — release notes
 
+## v132 — 2026-12-16 (القراءة بصوت عالي: صوت عربي صح، وإيقاع مفهوم)
+
+### What changed (for the user)
+- زرار «القراءة بصوت عالي» بقى ظاهر في شريط القارئ. قبل كده كان مدفون جوه ورقة «...» —
+  اللي بيدوّر عليه مش بيلاقيه، واللي بيلاقيه بيسمع نطق غلط.
+- التطبيق بقى يختار صوت عربي مصري (ar-EG) لو موجود، وبعده سعودي، وبعده أي صوت عربي،
+  وبيبعت كل جملة للصوت اللي يناسبها. لو الجهاز مفيهوش صوت عربي خالص، بيقولك بصراحة إن
+  القراءة بالعربي محتاجة صوت عربي وإزاي تثبّته، ومش بيقرا العربي بصوت إنجليزي.
+- الإيقاع: الجمل الطويلة بتتقسم عند الفاصلة والفاصلة المنقوطة، وسطور الأرقام لوحدها (رقم
+  الصفحة) مش بتتقرا، والمصطلح الإنجليزي اللي في نص جملة عربية بيتقرا بصوت إنجليزي لوحده.
+- سرعة القراءة العربية 0.92 (أهدى شوية عشان الحروف تبان) والإنجليزي 1.
+
+### What was wrong (technical)
+- `read-aloud.js` inserted its button into `.readerhead`, and `ui.js` sweeps every header button
+  that is not in `HEAD` into `#uiHeadRest`, which is `display:none`. Measured on the live build:
+  `#raBtn` was 0x0 px at 390x844 and 800x1280, reachable only through the header «...» sheet.
+- `voiceFor()` called `speechSynthesis.getVoices()` directly. On Chrome/Android that returns an
+  empty list until `voiceschanged` fires, so the first read had no voice and the browser used its
+  default (usually English) to read Arabic text. With no Arabic voice at all the code still spoke,
+  producing exactly the mangled pronunciation he reported, on every device.
+- `u.rate = 1` for every language, and sentences were split only on `. ! ? ؟`, so a 400-character
+  Arabic sentence went to the engine as one utterance.
+
+### Fix
+- `ui.js`: `HEAD` now includes `raBtn`, so the read-aloud button sits in the visible header row.
+- `read-aloud.js`:
+  - `loadVoices()` waits for `voiceschanged` (up to 1.2 s) instead of trusting the first empty list.
+  - `pickAr()` prefers a voice named Egypt/مصر or `ar-EG`, then `ar-SA`, then any `ar`; `pickEn()`
+    prefers `en-US`/`en-GB`. No Arabic voice means a clear message and no speaking.
+  - `sentences()` + `splitLong()` + `splitMixed()`: split on `.!?؟` and on `، ؛ :` past 180 chars,
+    hard-wrap anything longer at spaces, drop numbers-only lines, and pull English runs (2+ words,
+    or one long unparenthesised word) out of Arabic sentences so they are read by the English voice.
+  - Rate 0.92 for Arabic, 1 for English; pitch 1.
+  - An 8 s `synth.resume()` keep-alive (Chrome stops long reads) and a silent unlock utterance on
+    the tap (iOS needs the engine started inside the gesture).
+- Also in this batch, from the last round's open note: `translate-fix.js` now asks the in-app consent
+  card once before any text goes to the translation service; measured zero network requests before
+  consent, and the flag is remembered with the app's own `translationConsent` key.
+- `sha3rawy-sw.js` CACHE `sha3rawy-study-v132`; `update-prompt.js` PAGE_VERSION 132.
+
+### Verified (headless Chrome, 390x844 and 800x1280)
+- read-aloud button now 32 px wide and tappable in the header at both sizes (was 0x0)
+- with no Arabic voice in the browser: Arabic page -> nothing spoken, message
+  «مفيش صوت عربي على الجهاز ده…»; English page -> speaks sentence by sentence with lang en-US, rate 1
+- with a mocked ar-EG voice: Arabic utterance speaks with lang ar-EG and rate 0.92
+- voice picker unit checks: [en,ar,ar-SA,ar-EG] -> ar-EG; [en,ar,ar-SA] -> ar-SA; [en,ar] -> ar; [en] -> null
+- segmentation: a 300-character mixed Arabic/English paragraph became 4 pieces, longest 86 chars,
+  with «CXR and CBC» split out for the English voice and a parenthesised single word left in place
+- translate consent: card appears first, zero requests to mymemory/googleapis until accepted, then
+  the request goes out and the third attempt asks nothing
+- console clean at both sizes
+
 ## v131 — 2026-12-13 (تأكيد الحذف والمسح جوه التطبيق بدل نافذة المتصفح)
 
 ### What changed (for the user)
