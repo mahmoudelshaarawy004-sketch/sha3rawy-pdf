@@ -1,5 +1,51 @@
 # sha3rawy PDF — release notes
 
+## v133 — 2026-12-16 (استخراج النص من الصفحات الممسوحة بقى يشتغل)
+
+### What changed (for the user)
+- «استخراج النص بالـOCR» بقى يقرا الصفحة الممسوحة من الملف نفسه بجودة أعلى بكتير، مش من صورة
+  الشاشة الصغيرة. الصفحات اللي كانت بترجّع «مفيش نص واضح في الصفحة دي» بقت تطلع نص فعلاً.
+- الكتب الممسوحة بخط صغير بقت تطلع نص أنضف: كلمات كانت بتطلع غلط (الغم بدل الفم، الفليظة بدل
+  الغليظة) بقت صح.
+- صفحة إنجليزي ممسوحة بقت تتقرا إنجليزي. قبل كده المحرّك كان بيشتغل عربي على طول، فالنتيجة
+  كانت تخرج فاضية أو حروف ملهاش معنى.
+- زرار «إيقاف» بيوقف في نص الشغل، والنسبة اللي بتظهر بقت نسبة الصفحة كلها مش الشريحة.
+
+### What was wrong (technical)
+- `ocr.js` fed the engine the on-screen canvas: `#continuousPages .cp[data-page=N] canvas` at
+  390x844 is 772x1093 px, i.e. the page at ~65% of its real text size. Measured on the live build
+  with a 300-dpi English scan (`scan20heavy.pdf`, 2480x3508 per page): status «مفيش نص واضح في
+  الصفحة دي», 0 characters. The same page renders 1193 characters from four 2400 px strips.
+- `cp.querySelector('canvas')` also returned the pen layer (`#inkX`, a transparent canvas that
+  sits at the browser default 300x150 until the page paints), so OCR sometimes read a blank canvas.
+- A single `worker.recognize()` of a full 2400x3396 page returns an empty string in tesseract.js 5
+  (measured: 0 chars, 1.2 s), while the same page read as four 2400x849 strips returns 1193 chars
+  in 2.0 s. Large inputs fail silently instead of erroring.
+- `pickLang()` returned `ara` for any page with no text layer, and the English retry only ran when
+  both scripts counted under 12 characters, so an English scan could never recover.
+
+### Fix
+- `ocr.js` now renders the page itself from the stored PDF (`pdfjsLib`, cached document per file)
+  at 2200 px wide and reads it as horizontal strips of ~900 px, joining the text. Falls back to the
+  on-screen canvas when the render is not possible (PPTX, offline).
+- Canvas pick skips `#inkX` and takes the largest painted canvas.
+- Language probe: for a page with no text layer the first strip is read once with `ara` and once
+  with `eng`, and the file continues in whichever script yields more letters; the answer is cached
+  per file so the probe runs once, not per page.
+- Escalation to the contrast / local-threshold passes now triggers on confidence under 40 or fewer
+  than 20 known letters, instead of 62, which cut a page from 3 passes to 1.
+- Progress percent is computed across strips (`job.i`/`job.n`) so the status line does not restart
+  at every strip.
+
+### Verified
+- Live build before: English 300-dpi scan page 1 → «مفيش نص واضح في الصفحة دي», 0 chars.
+- Fixed build: same page → 1061 chars in 8.0 s at 390x844.
+- Fixed build: Arabic book scan (2480x3508, 19 px text) → 915 chars at 390x844 and at 800x1280;
+  «الفم / المرئ / الغليظة / الغذائية» correct (live build read them as «الغم / المرى / الفليظة /
+  الفذائية»).
+- «كل الصفحات» on a 3-page Arabic scan: 3 pages in 14 s, 3 texts saved, reader back on page 1
+  with its text restored, JS heap 11 MB.
+
 ## v132 — 2026-12-16 (القراءة بصوت عالي: صوت عربي صح، وإيقاع مفهوم)
 
 ### What changed (for the user)
