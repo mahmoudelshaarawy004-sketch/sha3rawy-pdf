@@ -25,7 +25,8 @@
     emptyTerm: 'اكتب مصطلح في الخانة أو حدد جملة من الصفحة الأول، وبعدها اضغط ترجمة.',
     emptyPage: 'الصفحة دي صورة من غير نص، فمفيش حاجة أترجمها. اضغط OCR الأول عشان التطبيق يقرا الكلام، وبعد كده اضغط ترجمة.',
     noDoc: 'افتح ملف PDF الأول وبعدها اضغط ترجمة الصفحة.',
-    noSelection: 'حدد كلمة أو جملة من الصفحة الأول، وبعدها اضغط ترجمة.'
+    noSelection: 'حدد كلمة أو جملة من الصفحة الأول، وبعدها اضغط ترجمة.',
+    noconsent: 'الترجمة محتاجة موافقتك على إرسال النص لخدمة الترجمة الخارجية — اضغط ترجمة تاني ووافق.'
   };
 
   /* ---------- the result panel ---------- */
@@ -123,31 +124,59 @@
     return gtx(q, sl, tl).catch(function () { return mymemory(q, sl, tl); });
   }
 
+  /* الموافقة على إرسال النص لخدمة ترجمة خارجية: مرة واحدة، وبتتخزن مع نفس مفتاح
+     التطبيق الأساسي. قبل كده الموديول ده كان بيبعت النص على طول من غير ما يسأل. */
+  var CONSENT_KEY = 'translationConsent';
+  var consentPromise = null;
+  function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function ensureConsent() {
+    if (lsGet(CONSENT_KEY)) return Promise.resolve(true);
+    if (consentPromise) return consentPromise;
+    var ask = 'الترجمة بتبعت النص المحدد لخدمة ترجمة على الإنترنت (MyMemory أو Google) — ومش بتبعت أي حاجة تانية. نكمّل؟';
+    var p = (window.__sha3rawyConfirm ? window.__sha3rawyConfirm(ask, 'ترجم', { safe: true })
+      : Promise.resolve(window.confirm(ask)));
+    consentPromise = p.then(function (ok) {
+      consentPromise = null;
+      if (ok) lsSet(CONSENT_KEY, '1');
+      return !!ok;
+    }, function () { consentPromise = null; return false; });
+    return consentPromise;
+  }
+
   function run(text, fromSel, toSel) {
     return new Promise(function (resolve, reject) {
       text = norm(text || '').trim();
       if (!text) { reject({ code: 'empty' }); return; }
       if (offline()) { reject({ code: 'offline' }); return; }
-      var ar = hasArabic(text);
-      var src = (fromSel && fromSel !== 'auto') ? fromSel : (ar ? 'ar' : 'en');
-      var dst = toSel || (src === 'ar' ? 'en' : 'ar');
-      /* the picked direction must actually be a translation, not an echo */
-      if (src === 'en' && ar) { src = 'ar'; dst = 'en'; }
-      if (src === 'ar' && !ar) { src = 'en'; dst = 'ar'; }
-      if (src === dst) { dst = src === 'ar' ? 'en' : 'ar'; }
-      var parts = chunk(text), out = [], i = 0;
-      (function next() {
-        if (i >= parts.length) { resolve({ text: out.join('\n'), from: src, to: dst }); return; }
-        one(parts[i], src, dst).then(function (t) { out.push(t); i++; next(); }, function (err) {
-          reject({ code: 'fail', error: err });
-        });
-      })();
+      ensureConsent().then(function (ok) {
+        if (!ok) { reject({ code: 'noconsent' }); return; }
+        runNow(text, fromSel, toSel, resolve, reject);
+      });
     });
+  }
+
+  function runNow(text, fromSel, toSel, resolve, reject) {
+    var ar = hasArabic(text);
+    var src = (fromSel && fromSel !== 'auto') ? fromSel : (ar ? 'ar' : 'en');
+    var dst = toSel || (src === 'ar' ? 'en' : 'ar');
+    /* the picked direction must actually be a translation, not an echo */
+    if (src === 'en' && ar) { src = 'ar'; dst = 'en'; }
+    if (src === 'ar' && !ar) { src = 'en'; dst = 'ar'; }
+    if (src === dst) { dst = src === 'ar' ? 'en' : 'ar'; }
+    var parts = chunk(text), out = [], i = 0;
+    (function next() {
+      if (i >= parts.length) { resolve({ text: out.join('\n'), from: src, to: dst }); return; }
+      one(parts[i], src, dst).then(function (t) { out.push(t); i++; next(); }, function (err) {
+        reject({ code: 'fail', error: err });
+      });
+    })();
   }
 
   function message(e) {
     if (e && e.code === 'offline') return MSG.offline;
     if (e && e.code === 'empty') return MSG.emptyTerm;
+    if (e && e.code === 'noconsent') return MSG.noconsent;
     return MSG.fail;
   }
 
