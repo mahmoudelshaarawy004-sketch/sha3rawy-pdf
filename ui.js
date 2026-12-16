@@ -12,7 +12,7 @@
     thumbBtn: 'شرائح'
   };
   const DOCK = ['draw', 'highlight', 'trxPage', 'bookmark'];
-  const HEAD = ['readerSearch', 'dictBtn', 'tabsToggle'];
+  const HEAD = ['readerSearch', 'dictBtn', 'tabsToggle', 'raBtn'];
 
   /* أيقونات للأزرار اللي أيقونتها كانت نص عربي */
   const ICON = {
