@@ -149,10 +149,11 @@
 
   async function makeWorker() {
     await loadLib();
-    return Tesseract.createWorker(pickLang(), 1, {
+    workerLang = pickLang();
+    return Tesseract.createWorker(workerLang, 1, {
       logger: m => {
         if (!m || !m.status) return;
-        const pct = Math.round((m.progress || 0) * 100);
+        const pct = Math.round((((job.i || 0) + (m.progress || 0)) / (job.n || 1)) * 100);
         const label = m.status.indexOf('recognizing') === 0 ? 'بقرا'
           : m.status.indexOf('language') === 0 ? 'بنزّل اللغة'
           : m.status.indexOf('initializing') === 0 ? 'بجهّز المحرّك' : 'بجهّز OCR';
@@ -246,67 +247,212 @@
     return c;
   }
 
+  /* --- نسخة عالية الجودة من الصفحة: بنعيد رسمها من ملف الـPDF نفسه ---
+     قراءة صورة الشاشة (عرضها حوالي 770 بكسل) بتضيّع نص الكتب الممسوحة،
+     والمحرّك بيرجّع نص فاضي خالص لما الصورة تبقى كبيرة أوي (2200×3400).
+     فبنرسم الصفحة بعرض OCR_W وبنقراها شرايح أفقية ونلزق النص. */
+  const OCR_W = 2200;   /* عرض الصفحة وقت القراءة */
+  const STRIP_H = 900;  /* ارتفاع الشريحة الواحدة */
+  const job = {i: 0, n: 1};  /* تقدّم الشرايط — بيتحسب منه نسبة الحالة */
+  let hiDoc = null, hiDocName = '';
+  /* لغة المحرّك الحالية + اللغة اللي اتحددت للملف ده: صفحة إنجليزي ممسوحة
+     كانت بتخرج فاضية لأن المحرّك كان بيشتغل عربي على طول، وبنحتفظ بالقرار
+     للملف كله عشان مانعملش الاختبار ده مع كل صفحة */
+  let workerLang = '';
+  let langPick = {name: '', lang: ''};
+
+  function engine() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs')
+      .then(m => {
+        try {
+          if (m && m.GlobalWorkerOptions) m.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';
+        } catch (e) {}
+        return m;
+      })
+      .catch(() => null);
+  }
+
+  async function fileRecord() {
+    const nm = (($('title') || {}).textContent || '').trim();
+    if (!nm) return null;
+    try {
+      const db = await openDB();
+      const all = await new Promise((res, rej) => {
+        const tx = db.transaction('pdf', 'readonly');
+        const rq = tx.objectStore('pdf').getAll();
+        rq.onsuccess = () => res(rq.result || []);
+        rq.onerror = () => rej(rq.error);
+      });
+      return all.filter(x => x && x.name === nm).sort((a, b) => (b.last || 0) - (a.last || 0))[0] || null;
+    } catch (e) { return null; }
+  }
+
+  /* الصفحة مرسومة من الملف نفسه بعرض OCR_W — أو null لو مش قادر */
+  async function hiResCanvas(pg) {
+    const rec = await fileRecord();
+    if (!rec || !rec.data || rec.kind === 'slides') return null;
+    const mod = await engine();
+    if (!mod || !mod.getDocument) return null;
+    const nm = (($('title') || {}).textContent || '').trim();
+    if (!hiDoc || hiDocName !== nm) {
+      try { if (hiDoc) hiDoc.destroy(); } catch (e) {}
+      hiDoc = await mod.getDocument({data: new Uint8Array(rec.data.slice(0))}).promise;
+      hiDocName = nm;
+    }
+    const p = await hiDoc.getPage(Math.max(1, Math.min(hiDoc.numPages, pg || 1)));
+    const v1 = p.getViewport({scale: 1});
+    const v = p.getViewport({scale: OCR_W / v1.width});
+    const c = document.createElement('canvas');
+    c.width = Math.round(v.width);
+    c.height = Math.round(v.height);
+    await p.render({canvasContext: c.getContext('2d', {willReadFrequently: true}), viewport: v}).promise;
+    return c;
+  }
+
   /* الصفحة اللي على الشاشة: في القراءة المتصلة الرسم بيتعمل في كانفس الصفحة نفسها،
-     والـ#canvas بيفضل على آخر صفحة اتقريت لوحدها — فكان الـOCR بيقرا صفحة تانية
-     ويحفظ نصها باسم الصفحة الغلط. */
-  function pageCanvas() {
+     والـ#canvas بيفضل على آخر صفحة اتقريت لوحدها. وفي نفس الصفحة فيه كمان كانفس
+     القلم (#inkX) اللي فاضي — وكان بياخد مكان الرسم في بعض الأحيان فالـOCR بيرجّع
+     مفيش نص. فبنستبعد كانفس القلم وناخد أكبر كانفس فيه رسم. */
+  function displayCanvas() {
     const vp = $('viewport');
     if (vp && vp.classList.contains('continuous')) {
       const n = +(($('page') && $('page').textContent || '').split('/')[0].trim() || 0);
       const cp = n ? document.querySelector('#continuousPages .cp[data-page="' + n + '"]') : null;
-      const c = cp && cp.querySelector('canvas');
-      if (c && c.width) return c;
+      if (cp) {
+        const list = [...cp.querySelectorAll('canvas')]
+          .filter(x => x.id !== 'inkX' && x.width > 60 && x.height > 60);
+        list.sort((a, b) => b.width * b.height - a.width * a.height);
+        if (list[0]) return list[0];
+      }
     }
     return $('canvas');
   }
 
-  async function ocrCurrent(worker, pgOverride) {
-    let canvas = pageCanvas();
+  /* بنرجع {canvas, temp}: temp معناها كانفس عملناه إحنا وينفع نمسحه بعد القراءة */
+  async function sourceForOcr(pg) {
+    try {
+      const hi = await hiResCanvas(pg);
+      if (hi && hi.width) return {canvas: hi, temp: true};
+    } catch (e) {}
+    let canvas = displayCanvas();
     /* لو الصفحة لسه بترسم في القراءة المتصلة: بنستنى ثانية أو اتنين */
     if (canvas && canvas !== $('canvas') && !canvas.width) canvas = null;
     if (!canvas) {
       for (let i = 0; i < 12 && !canvas; i++) {
         await new Promise(r => setTimeout(r, 200));
-        const c = pageCanvas();
+        const c = displayCanvas();
         if (c && c.width) canvas = c;
       }
     }
-    if (!canvas) return '';
-    /* الأول على الصورة زي ما هي؛ لو النتيجة ضعيفة نعيدها على نسخة محسّنة
-       وناخد الأحسن — كده الصفحات النضيفة مش بتتأثر */
-    const first = await worker.recognize(canvas);
-    const confOf = r => (r && r.data && typeof r.data.confidence === 'number') ? r.data.confidence : 0;
-    const txtOf = r => String((r && r.data && r.data.text) || '').trim();
-    const t1 = txtOf(first), c1 = confOf(first);
-    const lang = pickLang();
-    const arabicCount = t => (String(t).match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length;
-    const latinCount = t => (String(t).match(/[A-Za-z]/g) || []).length;
-    /* درجة النص: حروف عربي أكتر = قراءة أحسن، والحروف اللاتينية الغريبة بتقلّل الدرجة */
-    const score = t => arabicCount(t) - 2 * latinCount(t);
-    let best = first, bestScore = score(t1);
-    const messy = lang !== 'eng' && latinCount(t1) > 3;
-    /* لو القراءة الأولى شكلها مش نظيفة، بنجرّب النسختين المحسّنتين وناخد الأحسن */
-    if (messy || c1 < 70 || bestScore < 70) {
-      for (const variant of [preprocess, preprocessBinary]) {
-        try {
-          const r = await worker.recognize(variant(canvas));
-          const sc = score(txtOf(r));
-          if (sc > bestScore + 4) { best = r; bestScore = sc; }
-        } catch (e) {}
+    return canvas ? {canvas, temp: false} : null;
+  }
+
+  /* شرايح أفقية من الصفحة — المحرّك بيقراها أحسن وأسرع من صورة واحدة كبيرة */
+  function stripsOf(canvas) {
+    const W = canvas.width, H = canvas.height;
+    if (!W || !H) return [];
+    if (W < 1400) return [canvas];
+    const n = Math.max(1, Math.ceil(H / STRIP_H));
+    const sh = Math.ceil(H / n);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const y0 = i * sh, hh = Math.min(sh, H - y0);
+      if (hh < 8) continue;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = hh;
+      c.getContext('2d').drawImage(canvas, 0, y0, W, hh, 0, 0, W, hh);
+      out.push(c);
+    }
+    return out;
+  }
+
+  const arabicCount = t => (String(t).match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length;
+  const latinCount = t => (String(t).match(/[A-Za-z]/g) || []).length;
+  const knownCount = t => arabicCount(t) + latinCount(t);
+
+  /* قراءة كل الشرايط وردّ النص ملزوق + متوسط ثقة المحرّك */
+  async function readStrips(worker, canvas, prep) {
+    const parts = stripsOf(canvas);
+    job.i = 0;
+    job.n = parts.length || 1;
+    let text = '', confSum = 0, confN = 0;
+    for (let i = 0; i < parts.length; i++) {
+      if (window.__ocrStop) break;
+      job.i = i;
+      let c = parts[i];
+      if (prep) { try { c = prep(c); } catch (e) { c = parts[i]; } }
+      let r = null;
+      try { r = await worker.recognize(c); } catch (e) { r = null; }
+      const t = String((r && r.data && r.data.text) || '').trim();
+      if (t) text += t + '\n';
+      if (r && r.data && typeof r.data.confidence === 'number') { confSum += r.data.confidence; confN++; }
+      try { parts[i].width = 0; parts[i].height = 0; } catch (e) {}
+      if (c && c !== parts[i]) { try { c.width = 0; c.height = 0; } catch (e) {} }
+    }
+    job.i = job.n;
+    return {text: text.trim(), conf: confN ? confSum / confN : 0};
+  }
+
+  /* صفحة مصورة من غير نص معروف: بنجرب أول شريحة بالعربي وبالإنجليزي
+     وبنكمّل باللغة اللي طلعت حروفها أكتر — صفحة إنجليزي ممسوحة كانت
+     بتخرج فاضية لأن المحرّك كان بيشتغل عربي على طول */
+  async function probeLang(worker, canvas, first) {
+    if (first !== 'ara') return first;
+    const parts = stripsOf(canvas);
+    const probe = parts[0];
+    if (!probe) return first;
+    const one = async lang => {
+      try {
+        await worker.reinitialize(lang);
+        workerLang = lang;
+        const r = await worker.recognize(probe);
+        return knownCount((r && r.data && r.data.text) || '');
+      } catch (e) { return -1; }
+    };
+    let win = 'ara';
+    try {
+      const a = await one('ara');
+      const b = await one('eng');
+      /* الحروف المفهومة بلغة الصفحة أكتر بكتير — مقارنة مباشرة كفاية */
+      if (b > a) win = 'eng';
+      if (workerLang !== win) { await worker.reinitialize(win); workerLang = win; }
+    } catch (e) { win = first; }
+    for (const c of parts) { try { c.width = 0; c.height = 0; } catch (e) {} }
+    langPick = {name: (($('title') || {}).textContent || '').trim(), lang: win};
+    return win;
+  }
+
+  async function ocrCurrent(worker, pgOverride) {
+    const src = await sourceForOcr(pgOverride || pageNo());
+    if (!src || !src.canvas) return '';
+    const canvas = src.canvas;
+    const before = (($('pagetext') || {}).value || '');
+    const knownLang = AR.test(before) || LAT.test(before);
+    let lang = pickLang();
+    const nm = (($('title') || {}).textContent || '').trim();
+    if (!knownLang) {
+      if (langPick.name === nm && langPick.lang) {
+        lang = langPick.lang;
+        if (workerLang !== lang) { try { await worker.reinitialize(lang); workerLang = lang; } catch (e) {} }
+      } else {
+        lang = await probeLang(worker, canvas, lang);
       }
     }
-    let text = txtOf(best);
-    /* صفحة مجهولة اللغة: لو مطلعناش حروف مفهومة (عربي أو لاتيني)، نجرب إنجليزي
-       وناخد النتيجة اللي فيها حروف أكتر — ده اللي بيحصل مع صفحة إنجليزي مصورة */
-    const knownLang = AR.test(($('pagetext') && $('pagetext').value) || '') || LAT.test(($('pagetext') && $('pagetext').value) || '');
-    if (!knownLang && arabicCount(text) < 12 && latinCount(text) < 12) {
-      try {
-        await worker.reinitialize('eng');
-        const r = await worker.recognize(canvas);
-        const t = txtOf(r);
-        if (latinCount(t) + arabicCount(t) > latinCount(text) + arabicCount(text)) text = t;
-      } catch (e) {}
+    /* الأول على الصورة زي ما هي؛ لو النتيجة ضعيفة بنجرب نسخة التباين،
+       وبعدها نسخة التباين المحلي — كده الصفحات النضيفة مش بتتأثر */
+    let best = await readStrips(worker, canvas, null);
+    if (!best.text || best.conf < 40 || knownCount(best.text) < 20) {
+      const alt = await readStrips(worker, canvas, preprocess);
+      if (knownCount(alt.text) > knownCount(best.text) + 4) best = alt;
+      if (knownCount(best.text) < 20) {
+        const bin = await readStrips(worker, canvas, preprocessBinary);
+        if (knownCount(bin.text) > knownCount(best.text) + 4) best = bin;
+      }
     }
+    const text = best.text;
+    if (src.temp) { try { canvas.width = 0; canvas.height = 0; } catch (e) {} }
     if (!text) return '';
     const pt = $('pagetext');
     if (pt) pt.value = text;
