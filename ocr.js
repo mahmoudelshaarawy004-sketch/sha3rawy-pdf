@@ -288,8 +288,8 @@
     } catch (e) { return null; }
   }
 
-  /* الصفحة مرسومة من الملف نفسه بعرض OCR_W — أو null لو مش قادر */
-  async function hiResCanvas(pg) {
+  /* مستند الملف مفتوح للقراءة — بنفتحه مرة واحدة ونستخدمه لكل الصفحات */
+  async function hiDocLoad() {
     const rec = await fileRecord();
     if (!rec || !rec.data || rec.kind === 'slides') return null;
     const mod = await engine();
@@ -300,7 +300,14 @@
       hiDoc = await mod.getDocument({data: new Uint8Array(rec.data.slice(0))}).promise;
       hiDocName = nm;
     }
-    const p = await hiDoc.getPage(Math.max(1, Math.min(hiDoc.numPages, pg || 1)));
+    return hiDoc;
+  }
+
+  /* الصفحة مرسومة من الملف نفسه بعرض OCR_W — أو null لو مش قادر */
+  async function hiResCanvas(pg) {
+    const d = await hiDocLoad();
+    if (!d) return null;
+    const p = await d.getPage(Math.max(1, Math.min(d.numPages, pg || 1)));
     const v1 = p.getViewport({scale: 1});
     const v = p.getViewport({scale: OCR_W / v1.width});
     const c = document.createElement('canvas');
@@ -377,9 +384,9 @@
     const parts = stripsOf(canvas);
     job.i = 0;
     job.n = parts.length || 1;
-    let text = '', confSum = 0, confN = 0;
+    let text = '', confSum = 0, confN = 0, stopped = false;
     for (let i = 0; i < parts.length; i++) {
-      if (window.__ocrStop) break;
+      if (window.__ocrStop) { stopped = true; break; }
       job.i = i;
       let c = parts[i];
       if (prep) { try { c = prep(c); } catch (e) { c = parts[i]; } }
@@ -392,7 +399,7 @@
       if (c && c !== parts[i]) { try { c.width = 0; c.height = 0; } catch (e) {} }
     }
     job.i = job.n;
-    return {text: text.trim(), conf: confN ? confSum / confN : 0};
+    return {text: text.trim(), conf: confN ? confSum / confN : 0, stopped};
   }
 
   /* صفحة مصورة من غير نص معروف: بنجرب أول شريحة بالعربي وبالإنجليزي
@@ -443,11 +450,25 @@
     /* الأول على الصورة زي ما هي؛ لو النتيجة ضعيفة بنجرب نسخة التباين،
        وبعدها نسخة التباين المحلي — كده الصفحات النضيفة مش بتتأثر */
     let best = await readStrips(worker, canvas, null);
+    /* وقف في نص الصفحة: مش بنحفظ نص ناقص باسم الصفحة، عشان لو كمّل بعدين
+       ما يفتكرش إن الصفحة دي خلصت */
+    if (best.stopped) {
+      if (src.temp) { try { canvas.width = 0; canvas.height = 0; } catch (e) {} }
+      return '';
+    }
     if (!best.text || best.conf < 40 || knownCount(best.text) < 20) {
       const alt = await readStrips(worker, canvas, preprocess);
+      if (alt.stopped) {
+        if (src.temp) { try { canvas.width = 0; canvas.height = 0; } catch (e) {} }
+        return '';
+      }
       if (knownCount(alt.text) > knownCount(best.text) + 4) best = alt;
       if (knownCount(best.text) < 20) {
         const bin = await readStrips(worker, canvas, preprocessBinary);
+        if (bin.stopped) {
+          if (src.temp) { try { canvas.width = 0; canvas.height = 0; } catch (e) {} }
+          return '';
+        }
         if (knownCount(bin.text) > knownCount(best.text) + 4) best = bin;
       }
     }
@@ -500,6 +521,28 @@
     }
   }
 
+  /* صفحات اتقرت قبل كده: نص OCR محفوظ. ده اللي بيخلي «كل الصفحات» تكمّل
+     لو حصل وقفة بدل ما تبدأ من صفحة 1 تاني. */
+  async function pagesWithOcr(total) {
+    const id = await fileId();
+    const done = [];
+    if (!id) return done;
+    for (let pg = 1; pg <= total; pg++) if (get(storeKey(id, pg))) done.push(pg);
+    return done;
+  }
+
+  /* صفحة فيها نص أصلي في الملف — مش محتاجة OCR أصلاً */
+  async function hasNativeText(pg) {
+    try {
+      const d = await hiDocLoad();
+      if (!d) return false;
+      const p = await d.getPage(pg);
+      const t = await p.getTextContent();
+      const chars = (t.items || []).reduce((a, x) => a + String(x.str || '').trim().length, 0);
+      return chars > 40;
+    } catch (e) { return false; }
+  }
+
   /* كل صفحات الملف ورا بعض — للملفات اللي مصورة بالتليفون */
   async function runAll() {
     if (window.__ocrBusy) { window.__ocrStop = true; return; }
@@ -514,17 +557,42 @@
       const start = pageNo() || 1;
       phase = 'بجهّز OCR';
       status(0);
+      /* بنشوف إيه اللي عنده نص بالفعل (نص أصلي أو OCR اتعمل قبل كده) عشان
+         الشغل يكمل من غير ما نعيد مئات الصفحات لو حصل وقفة */
+      const have = await pagesWithOcr(total);
+      let queue = [];
+      for (let pg = 1; pg <= total; pg++) if (have.indexOf(pg) < 0) queue.push(pg);
+      if (!queue.length) {
+        window.__ocrBusy = false;
+        phase = '';
+        updatePill();
+        const again = window.__sha3rawyConfirm
+          ? await window.__sha3rawyConfirm('كل الصفحات عندها نص بالفعل. تعيد القراءة من الأول؟', 'أعد القراءة')
+          : false;
+        if (!again) { say('مفيش صفحات محتاجة قراءة — كله اتقرا قبل كده'); return; }
+        queue = [];
+        for (let pg = 1; pg <= total; pg++) queue.push(pg);
+        window.__ocrBusy = true;
+        window.__ocrStop = false;
+        phase = 'بجهّز OCR';
+        updatePill();
+        status(0);
+      }
+      let skipped = total - queue.length;
       worker = await makeWorker();
       let done = 0;
-      for (let pg = 1; pg <= total; pg++) {
+      for (const pg of queue) {
         if (window.__ocrStop || !document.body.classList.contains('reading')) { window.__ocrStop = true; break; }
+        /* صفحة فيها نص أصلي: مفيش داعي نقراها، وبنحسبها جاهزة */
+        if (await hasNativeText(pg)) { skipped++; continue; }
         phase = 'صفحة ' + pg + ' من ' + total;
         status(0);
         await gotoPage(pg);
         if (await ocrCurrent(worker, pg)) done++;
       }
-      if (window.__ocrStop) say('وقفت — خلصت ' + done + ' صفحة');
-      else say('خلص الـOCR لكل الصفحات (' + done + ' صفحة)');
+      const skipNote = skipped ? '، و' + skipped + ' كانت جاهزة' : '';
+      if (window.__ocrStop) say('وقفت — خلصت ' + done + ' صفحة' + skipNote);
+      else say('خلص الـOCR — ' + done + ' صفحة جديدة' + skipNote);
       await gotoPage(start);
     } catch (e) {
       say('مش قادر أشغّل OCR: ' + (e && e.message ? e.message : 'حاول تاني'));
