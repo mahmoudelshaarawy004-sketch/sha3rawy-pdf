@@ -260,6 +260,27 @@
      للملف كله عشان مانعملش الاختبار ده مع كل صفحة */
   let workerLang = '';
   let langPick = {name: '', lang: ''};
+  /* آخر صفحة اتوقفت في نصها — عشان الرسالة تقول «وقفت» بدل «مفيش نص» */
+  let lastStopped = false;
+  /* الشاشة مبتقفلش طول ما الـOCR شغال: محاضرة 300 صفحة بتاخد ربع ساعة تقريباً،
+     ولو الشاشة قفلت المتصفح بيوقف الشغل في نص صفحة */
+  let awakeLock = null;
+  async function keepAwake(on) {
+    try {
+      if (on) {
+        if (awakeLock || !navigator.wakeLock || !navigator.wakeLock.request) return;
+        awakeLock = await navigator.wakeLock.request('screen');
+        if (awakeLock && awakeLock.addEventListener) awakeLock.addEventListener('release', () => { awakeLock = null; });
+      } else if (awakeLock) {
+        const l = awakeLock;
+        awakeLock = null;
+        await l.release();
+      }
+    } catch (e) { awakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && window.__ocrBusy && !awakeLock) keepAwake(true);
+  });
 
   function engine() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
@@ -453,12 +474,14 @@
     /* وقف في نص الصفحة: مش بنحفظ نص ناقص باسم الصفحة، عشان لو كمّل بعدين
        ما يفتكرش إن الصفحة دي خلصت */
     if (best.stopped) {
+      lastStopped = true;
       if (src.temp) { try { canvas.width = 0; canvas.height = 0; } catch (e) {} }
       return '';
     }
     if (!best.text || best.conf < 40 || knownCount(best.text) < 20) {
       const alt = await readStrips(worker, canvas, preprocess);
       if (alt.stopped) {
+        lastStopped = true;
         if (src.temp) { try { canvas.width = 0; canvas.height = 0; } catch (e) {} }
         return '';
       }
@@ -466,6 +489,7 @@
       if (knownCount(best.text) < 20) {
         const bin = await readStrips(worker, canvas, preprocessBinary);
         if (bin.stopped) {
+          lastStopped = true;
           if (src.temp) { try { canvas.width = 0; canvas.height = 0; } catch (e) {} }
           return '';
         }
@@ -503,20 +527,25 @@
     if (!$('canvas')) { say('افتح صفحة الأول'); return; }
     if (window.__ocrBusy) { window.__ocrStop = true; say('بوقف بعد الصفحة دي…'); return; }
     window.__ocrBusy = true;
+    lastStopped = false;
     let worker = null;
     try {
       closeSheet();
+      keepAwake(true);
       phase = 'بجهّز OCR';
       status(0);
       worker = await makeWorker();
       phase = 'بقرا الصفحة';
       const text = await ocrCurrent(worker);
-      say(text ? 'خلص الـOCR — راجع النص' : 'مفيش نص واضح في الصفحة دي');
+      say(lastStopped ? 'وقفت — الصفحة دي ما اتقرتش' : (text ? 'خلص الـOCR — راجع النص' : 'مفيش نص واضح في الصفحة دي'));
     } catch (e) {
       say('مش قادر أشغّل OCR: ' + (e && e.message ? e.message : 'حاول تاني'));
     } finally {
       window.__ocrBusy = false;
       phase = '';
+      keepAwake(false);
+      /* الشريط العائم كان بيفضل على الشاشة بعد ما الصفحة تخلص، بنقفله هنا */
+      updatePill();
       try { if (worker) await worker.terminate(); } catch (e) {}
     }
   }
@@ -554,6 +583,7 @@
     try {
       closeSheet();
       updatePill();
+      keepAwake(true);
       const start = pageNo() || 1;
       phase = 'بجهّز OCR';
       status(0);
@@ -601,6 +631,7 @@
       window.__ocrStop = false;
       phase = '';
       updatePill();
+      keepAwake(false);
       try { if (worker) await worker.terminate(); } catch (e) {}
     }
   }
@@ -766,5 +797,5 @@
   watchLeave();
   setTimeout(syncChip, 2500);
   document.addEventListener('click', e => { const t = e.target; if (t && t.closest && t.closest('#back')) setTimeout(syncChip, 500); }, true);
-  window.__sha3rawyOcr = { run, runAll, offerForScanned, showOffer, syncChip, _pp: { enhance: preprocess, binary: preprocessBinary } };
+  window.__sha3rawyOcr = { run, runAll, offerForScanned, showOffer, syncChip, busy: () => !!window.__ocrBusy, awake: () => !!awakeLock, _pp: { enhance: preprocess, binary: preprocessBinary } };
 })();
