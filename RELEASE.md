@@ -1,5 +1,45 @@
 # sha3rawy PDF — release notes
 
+## v134 — 2026-12-17 (استخراج النص بيكمّل من مكانه)
+
+### What changed (for the user)
+- «كل الصفحات» في استخراج النص بقى يكمّل من مكانه: الصفحات اللي اتقرت قبل كده مش بتتعاد،
+  والصفحات اللي فيها نص أصلي في الملف بتتخطى. لو المحاضرة 300 صفحة واتقرا منهم 200، الضغط
+  تاني بيقرا الـ100 الباقيين بس، وبالنهاية يقولك كام صفحة جديدة وكام كانت جاهزة.
+- لو كل الصفحات عندها نص بالفعل، بيسألك الأول: «تعيد القراءة من الأول؟» بدل ما يبدأ من غير ما تعرف.
+- لو دوست «إيقاف» في نص صفحة، النص الناقص مش بيتحفظ باسم الصفحة، فالصفحة دي بتتعاد المرة الجاية
+  بدل ما تفضل نصها ناقص للأبد.
+
+### What was wrong (technical)
+- `runAll()` looped `for (let pg = 1; pg <= total; pg++)` with no check of what was already done, so
+  every run restarted at page 1 and re-read every page. On a 300-page scan at ~5 s/page that is
+  ~25 minutes of repeated work after any interruption (screen lock, leaving the reader, a stray tap).
+- `readStrips()` broke out of its strip loop on `__ocrStop` and `ocrCurrent()` then saved the partial
+  text as that page's OCR text, so an interrupted page looked finished and search read half a page.
+- Pages that already carry a text layer were OCR'd anyway, which is pure waste on mixed PDFs.
+
+### Fix
+- New `pagesWithOcr()` collects pages that already have saved OCR text (localStorage
+  `ocr:<fileId>:<page>`) and the run only queues the rest.
+- New `hasNativeText(pg)` skips pages with more than 40 characters of real text layer, counted
+  lazily per page so a 300-page file does not get an upfront sweep.
+- When the queue is empty the run asks through `__sha3rawyConfirm` before re-reading everything, and
+  says «مفيش صفحات محتاجة قراءة» if the answer is no.
+- `readStrips()` now returns `stopped`, and `ocrCurrent()` returns without saving when a page was
+  interrupted mid-strip.
+- The final status reports both numbers: «خلص الـOCR — N صفحة جديدة، وM كانت جاهزة».
+
+### Verified (local build, same code as the batch)
+- 3-page Arabic scan, first run: «3 صفحة جديدة» in 14.0 s. Deleted one page's text, ran again:
+  «1 صفحة جديدة، و2 كانت جاهزة» in 5.0 s.
+- Second run with nothing left: confirm card «كل الصفحات عندها نص بالفعل. تعيد القراءة من الأول؟»;
+  cancel gives «مفيش صفحات محتاجة قراءة — كله اتقرا قبل كده».
+- 8-page digital PDF: «1 صفحة جديدة، و7 كانت جاهزة» in 3.0 s (page 8 has only 31 characters of real
+  text, so it was read; pages with a proper text layer were skipped).
+- Stop test on a 20-page scan: pressed «إيقاف» while page 1 was still being read → «وقفت — خلصت 0
+  صفحة» and no key was written for that page.
+- Single-page OCR unchanged: Arabic 915 chars, English 1061 chars, at 390x844 and at 800x1280.
+
 ## v133 — 2026-12-16 (استخراج النص من الصفحات الممسوحة بقى يشتغل)
 
 ### What changed (for the user)
