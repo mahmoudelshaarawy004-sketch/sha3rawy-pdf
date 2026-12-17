@@ -1,5 +1,46 @@
 # sha3rawy PDF — release notes
 
+## v135 — 2026-12-17 (الشاشة مبتقفلش وسط استخراج النص)
+
+### What changed (for the user)
+- طول ما استخراج النص شغال، شاشة الموبايل مش بتقفل لوحدها. قبل كده لو الشاشة قفلت وسط
+  «كل الصفحات» المتصفح كان بيوقف الشغل في نص صفحة، وعلى محاضرة 300 صفحة (ربع ساعة تقريباً)
+  ده كان بيلخبط الشغل. لما تقف بنفسك أو الشغل يخلص، الشاشة بترجع تقفل عادي.
+- لو دوست «إيقاف» في نص صفحة واحدة، الرسالة بقت «وقفت — الصفحة دي ما اتقرتش» بدل
+  «مفيش نص واضح في الصفحة دي» اللي كانت بتخليك تفتكر إن الصفحة مفيهاش نص.
+- الشريط العائم اللي بيقول «بقرا الصفحة» بقى يختفي أول ما الصفحة تخلص. قبل كده كان بيفضل
+  على الشاشة بزرار «إيقاف» حتى بعد ما الشغل يخلص، فكان شكله إن الـOCR لسه شغال.
+
+### What was wrong (technical)
+- Nothing held the screen awake during a job. Chrome on Android throttles and then suspends timers
+  when the screen turns off, so a `runAll()` job died mid-strip: the reader came back to a page with
+  no text and no explanation. Measured: `navigator.wakeLock` is available in the app's context but
+  was never requested.
+- `run()` printed «مفيش نص واضح في الصفحة دي» for two different outcomes: an empty page and a run
+  the user stopped. After the v134 change that no longer saves a partial page, a stopped run looked
+  exactly like an empty page.
+
+### Fix
+- `keepAwake(on)` wraps `navigator.wakeLock.request('screen')`; `run()` and `runAll()` take the lock
+  after the job starts and release it in `finally`. A `visibilitychange` listener re-takes the lock
+  when the app comes back to the foreground while a job is still busy. No wake lock API, no problem:
+  every call is inside a try/catch and the job runs as before.
+- `readStrips()` already reported `stopped`; `ocrCurrent()` now records it in `lastStopped`, and
+  `run()` prints «وقفت — الصفحة دي ما اتقرتش» when it was set.
+- `run()`'s `finally` never called `updatePill()`, while `runAll()`'s did. Measured after a finished
+  single-page run: `__ocrBusy` false but `#ocrPill` still on screen at 701–752 px showing
+  «بقرا الصفحة · إيقاف». It now calls `updatePill()` in `finally`, so the pill goes when the job ends.
+- `window.__sha3rawyOcr` gained `busy()` and `awake()` so the lock can be verified.
+
+### Verified (local build, same code as the batch)
+- 390x844: single page → «خلص الـOCR — راجع النص», 768 characters in 6.0 s, lock held during the run
+  (`awake()` true) and released afterwards.
+- Press «إيقاف» mid-page → «وقفت — الصفحة دي ما اتقرتش», nothing written for that page, lock released.
+- «كل الصفحات» on the 3-page Arabic scan → «2 صفحة جديدة، و1 كانت جاهزة» in 6.0 s, three texts saved,
+  lock held during the job and released at the end.
+- 800x1280: single page → 915 characters in 8.0 s, no console errors.
+- After a finished single-page run the floating pill is gone (`#ocrPill` null, `__ocrBusy` false).
+
 ## v134 — 2026-12-17 (استخراج النص بيكمّل من مكانه)
 
 ### What changed (for the user)
