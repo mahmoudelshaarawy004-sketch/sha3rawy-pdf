@@ -75,11 +75,55 @@
     const j = $('pagejump');
     return j && j.value ? +j.value : 0;
   }
+  /* --- تنضيف مفاتيح الملفات اللي اتحذفت من المكتبة ---
+     نص الـOCR والملاحظات والقلم وعلامة القراءة بتتخزن في localStorage بمفتاح فيه
+     رقم الملف، ولما الملف بيتحذف من المكتبة المفاتيح دي بتفضل للأبد. بعد كام محاضرة
+     التخزين بيمتلي، وساعتها حفظ نص الـOCR بيفشل من غير ما حد ياخد باله. */
+  const OWNED_PREFIXES = ['ocr:', 'ocrOffered:', 'ann:', 'ink:', 'page:', 'note:'];
+  async function sweepOrphans() {
+    let ids = [];
+    let readOk = false;
+    try {
+      const db = await openDB();
+      const all = await new Promise((res, rej) => {
+        const tx = db.transaction('pdf', 'readonly');
+        const rq = tx.objectStore('pdf').getAll();
+        rq.onsuccess = () => res(rq.result || []);
+        rq.onerror = () => rej(rq.error);
+      });
+      ids = all.map(f => String((f && f.id) || '')).filter(Boolean);
+      readOk = true;
+    } catch (e) { readOk = false; }
+    /* لو مقدرناش نقرا قايمة الملفات، منمسحش حاجة خالص. لكن لو المكتبة فاضية
+       فعلاً، فكل المفاتيح دي بتاعة ملفات اتحذفت ومفروض تتمسح. */
+    if (!readOk) return 0;
+    const dead = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        const pre = OWNED_PREFIXES.find(p => k.indexOf(p) === 0);
+        if (!pre) continue;
+        const rest = k.slice(pre.length);
+        const alive = ids.some(id => rest === id || rest.indexOf(id + ':') === 0);
+        if (!alive) dead.push(k);
+      }
+    } catch (e) { return 0; }
+    let removed = 0;
+    for (const k of dead) { try { localStorage.removeItem(k); removed++; } catch (e) {} }
+    return removed;
+  }
+
   function put(k, v) {
     try { localStorage.setItem(k, v); }
     catch (e) {
-      const st = $('status');
-      if (st) st.textContent = 'النص اتقرا بس الذاكرة مليانة — مش قادر أحفظه مع الملف';
+      /* ممكن التخزين يكون امتلى بمفاتيح ملفات قديمة — بننضّف ونجرب تاني مرة */
+      sweepOrphans().then(() => {
+        try { localStorage.setItem(k, v); }
+        catch (e2) {
+          const st = $('status');
+          if (st) st.textContent = 'النص اتقرا بس الذاكرة مليانة — مش قادر أحفظه مع الملف';
+        }
+      });
     }
   }
   function get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
@@ -658,6 +702,15 @@
     document.body.append(box);
   }
 
+  /* تنضيف مرة واحدة بعد ما التطبيق يقوم، ومرة تانية بعد أي حذف من المكتبة */
+  setTimeout(() => { sweepOrphans(); }, 5000);
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const del = t.closest('.fileactions button');
+    if (del && /حذف/.test(del.textContent || '')) setTimeout(() => { sweepOrphans(); }, 2500);
+  }, true);
+
   document.addEventListener('click', e => {
     const t = e.target;
     if (!t || !t.closest) return;
@@ -797,5 +850,5 @@
   watchLeave();
   setTimeout(syncChip, 2500);
   document.addEventListener('click', e => { const t = e.target; if (t && t.closest && t.closest('#back')) setTimeout(syncChip, 500); }, true);
-  window.__sha3rawyOcr = { run, runAll, offerForScanned, showOffer, syncChip, busy: () => !!window.__ocrBusy, awake: () => !!awakeLock, _pp: { enhance: preprocess, binary: preprocessBinary } };
+  window.__sha3rawyOcr = { run, runAll, offerForScanned, showOffer, syncChip, sweep: sweepOrphans, busy: () => !!window.__ocrBusy, awake: () => !!awakeLock, _pp: { enhance: preprocess, binary: preprocessBinary } };
 })();
