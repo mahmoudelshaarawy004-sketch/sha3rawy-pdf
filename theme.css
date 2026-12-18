@@ -287,8 +287,16 @@ main{padding-bottom:92px}
 }
 body.uiSearchOn #reader>.bar:last-child{display:flex!important}
 
+/* شريط الحالة: لازم يفضل ثابت فوق شريط الأدوات عشان الرسائل (خلص الـOCR،
+   اتحفظ، الأخطاء) تبان والقارئ متحرك في نص المستند */
 #status:not(:empty){
-  bottom:auto!important;top:auto!important;
+  position:fixed!important;
+  left:8px!important;right:8px!important;
+  bottom:calc(204px + env(safe-area-inset-bottom))!important;
+  top:auto!important;
+  z-index:9!important;
+  max-height:64px;
+  padding:6px 10px;
   background:color-mix(in srgb,var(--surface) 95%,transparent);
   backdrop-filter:blur(10px);
   border-radius:999px;
