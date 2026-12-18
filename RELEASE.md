@@ -1,5 +1,56 @@
 # sha3rawy PDF — release notes
 
+## v136 — 2026-12-18 (رسائل التطبيق بقت تبان، وتنضيف التخزين)
+
+### What changed (for the user)
+- شريط الرسائل (اللي بيقول «خلص الـOCR — راجع النص»، «اتحفظ: … من 0.97 ميجا لـ0.08 ميجا»،
+  رسائل الأخطاء) بقى ثابت فوق شريط الأدوات، فبيبان وانت متحرك في نص المحاضرة. قبل كده كان
+  بيمشي مع الصفحة ويطلع بره الشاشة، فمكنتش بتشوف أي رسالة غير وانت في أول المستند.
+- التطبيق بينضّف نفسه: لما تحذف محاضرة من المكتبة، نص الـOCR والتظليل والقلم والملاحظات
+  وعلامة القراءة بتاعتها بيتشالوا معاها. قبل كده كانوا بيفضلوا في التخزين للأبد، وبعد كام
+  محاضرة التخزين كان بيمتلي وحفظ نص الـOCR بيفشل في صمت.
+- لو التخزين امتلى فعلاً، التطبيق بينضّف الملفات القديمة ويجرب يحفظ تاني بدل ما يفشل على طول.
+
+### What was wrong (technical)
+- `theme.css` had `#status:not(:empty){bottom:auto!important;top:auto!important}` on top of the
+  base rule's `position:absolute;bottom:112px`, so the status element kept its static position
+  inside `#reader` and scrolled with the document. Measured on the live v135 build: rect top -54 /
+  bottom -37 with the reader scrolled, and 0-17 px on a fresh page (under the header). Every
+  message the app writes to `#status` — OCR results, compress results, errors — was unreadable
+  while reading in continuous mode, which is the default mode.
+- Nothing ever removed per-file localStorage keys (`ocr:<id>:<page>`, `ann:<id>`, `ink:<id>:<page>`,
+  `note:<id>:<page>`, `page:<id>`, `ocrOffered:<id>`) when the file was deleted from the library.
+  A 300-page scan writes roughly 600 KB of OCR text, so a handful of deleted lectures could fill
+  the 5 MB quota and make `put()` fail silently — the text would be read but never saved, and
+  search would never find it.
+- `put()` reported a quota failure into the same invisible status line, so there was no way to
+  notice it.
+
+### Fix
+- `theme.css`: `#status:not(:empty)` is now `position:fixed`, `left/right:8px`,
+  `bottom:calc(204px + env(safe-area-inset-bottom))`, `z-index:9`, with a readable pill style
+  (blur, rounded, shadow) and `max-height:64px`. 204 px clears both toolbar rows (measured page
+  bar 146-198 px from the bottom, ink bar 0-112 px) on 390x844 and 800x1280.
+- `ocr.js`: new `sweepOrphans()` reads every file id from IndexedDB and removes any owned
+  localStorage key whose id no longer exists. It bails out without deleting anything if IndexedDB
+  cannot be read, but does sweep when the library is genuinely empty. It runs once 5 s after the
+  app starts, 2.5 s after a «حذف» click, and before retrying a failed write.
+- `put()` now catches a write failure, sweeps the orphans and retries once before showing the
+  «الذاكرة مليانة» message.
+
+### Verified (local build, same bytes as the batch)
+- Status line, 390x844 with the reader scrolled: fixed rect 611-640 px, inside the viewport, no
+  overlap with either toolbar row; 800x1280: 1047-1076 px, same. Screenshot attached.
+- Orphan sweep: six fake keys for a file that is not in the library (`ocr:`, `ann:`, `ink:`,
+  `note:`, `page:`, `ocrOffered:`) removed in one call, the three real keys of the open file kept.
+  Also removed 5 s after a reload.
+- Delete flow: deleted the only file from the library with the confirm card, and all its keys were
+  gone within 5 s (`keys: []`, library empty).
+- Quota path: forced the first `ocr:` write to throw (QuotaExceededError), then ran OCR. The sweep
+  removed the orphan, the retry wrote the page text, and the status stayed «خلص الـOCR — راجع النص»
+  instead of the storage-full message.
+- OCR itself unchanged: single page 768 characters in 7.5 s, no console errors.
+
 ## v135 — 2026-12-17 (الشاشة مبتقفلش وسط استخراج النص)
 
 ### What changed (for the user)
