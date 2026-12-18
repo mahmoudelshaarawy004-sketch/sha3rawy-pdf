@@ -1,5 +1,47 @@
 # sha3rawy PDF — release notes
 
+## v137 — 2026-12-18 (افتح المحاضرة من برّه التطبيق)
+
+### What changed (for the user)
+- بقى ينفع تفتح المحاضرة من برّه التطبيق: من مدير ملفات الموبايل، أو «افتح بواسطة»، أو
+  من مشاركة الملف، وتختار sha3rawy — الملف بيدخل المكتبة ويتفتح على طول في القارئ، سواء
+  كان PDF أو عرض PowerPoint (pptx). قبل كده كان لازم تفتح التطبيق الأول وتستورد الملف من
+  جوّه، والزرار ده مكانش موجود في قايمة «افتح بواسطة» أصلاً.
+
+### What was wrong (technical)
+- `sha3rawy.webmanifest` had no `file_handlers`, so Android never offered the installed app in
+  the «افتح بواسطة» list for a .pdf or .pptx.
+- Nothing in the app listened to `launchQueue`, so even with the manifest declared the launched
+  file would have been ignored.
+- The only import path was the hidden `#file` input plus «＋ PDF».
+
+### Fix
+- `sha3rawy.webmanifest`: added `file_handlers` with `action: "./sha3rawy-4.0.html"` accepting
+  `application/pdf` (.pdf) and the PowerPoint presentation type (.pptx).
+- New `open-with.js`: registers a `launchQueue` consumer, waits for the app to finish booting
+  (`#boot` hidden, up to 30 s) so a cold launch does not lose the file, then hands each file to
+  the same import path the app already uses (a `DataTransfer` on `#file` plus a `change` event,
+  the same route `compress.js` and `photo-to-pdf.js` use). Everything else — storing in IndexedDB,
+  opening in the reader, slides rendering — is the existing code, untouched.
+- `file-guard.js` loads the new module last, and `sha3rawy-sw.js` precaches it.
+
+### Verified (local build, same bytes as the batch, 390x844)
+- Manifest parses and declares one handler for both types.
+- The consumer registers on load, and a simulated cold launch (file handed over 30 ms after
+  registration, before the app finished booting) still opened it: scan-ar3.pdf, 1/3, 1 library
+  card, in 2.0 s.
+- PDF launch: sample.pdf imported and opened 1/8, 1 card.
+- PPTX launch while a PDF was open: deck-smartart.pptx imported and opened 1/8 with its text
+  extracted, 2 cards.
+- The `launchQueue` consumer path itself: scan-ar3.pdf imported and opened 1/3, 3 cards.
+- No console or page errors in any of the four runs.
+
+### Caveat
+The «افتح بواسطة» entry only appears for the **installed** app (not a browser tab), and Chrome
+registers the handler from the manifest at install/update time, so it may take one app restart
+after this update before the app shows up in that list. Nothing breaks if it never appears: the
+«＋ PDF» import is unchanged.
+
 ## v136 — 2026-12-18 (رسائل التطبيق بقت تبان، وتنضيف التخزين)
 
 ### What changed (for the user)
