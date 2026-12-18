@@ -1,5 +1,36 @@
 # sha3rawy PDF — release notes
 
+## v139 — 2026-12-18 (استخراج النص بقى أسرع في المحاضرات المصوّرة)
+
+### What changed (for the user)
+- استخراج النص بقى أسرع: الصفحة اللي نصها فوق والباقي ورق فاضي مبقتش تتقرا كاملة، والتطبيق
+  بطل يعيد قراءة الصفحة بنسخة محسّنة من غير داعي.
+- التطبيق بقى يفتكر لغة المحاضرة: أول مرة يقرا منها بيعرف إنها عربي ولا إنجليزي، وبعد كده
+  بيدخل على القراءة على طول. ده بيوفّر حوالي 3.5 ثانية في أول صفحة من كل مرة، يعني محاضرة
+  300 صفحة بتوفر دقايق.
+
+### What was wrong (technical)
+- `readStrips()` averaged `confidence` over **every** strip, including strips that produced no
+  text (a blank strip reports confidence 0). A page whose text fills the top half therefore
+  averaged (86 + 71 + 0 + 0) / 4 = 39 and fell under the `conf < 40` escalation threshold, so the
+  contrast pass re-read the whole page for nothing. Measured on a 3-page photographed Arabic
+  lecture: 18.0 s before, 16.0 s after, with the same text (word recall 129/140 = 92.1% both ways).
+- Blank strips were recognised anyway. `stripsOf()` now samples every 16th pixel and drops a strip
+  when under 0.15% of the samples are darker than 190 — cheap and safe, and it keeps the page's
+  white areas out of the recognition queue.
+- The ara/eng decision lived only in memory (`langPick`), so every new session re-ran the probe
+  (two extra strip recognitions plus a worker reinitialise). It is now persisted as
+  `ocrLang:<fileId>` and swept with the other per-file keys when a file is deleted.
+  Measured: same page, first run 8.97 s, after a reload 5.42 s, identical 907 characters.
+
+### Verified (local build, same bytes as the batch, 390x844, no console errors)
+- 3-page photographed Arabic lecture (tilted 3.5°, uneven light, JPEG noise): «3 صفحة جديدة» in
+  16.0 s, texts 907/922/920 characters, 129/140 ground-truth words found (92.1%) — unchanged from
+  before the change, so nothing was traded for the speed.
+- Single page after a reload: 5.42 s instead of 8.97 s, same 907 characters, and
+  `ocrLang:<id>=ara` is stored once.
+- Scan deck (flat 300-dpi scan) still reads «3 صفحة جديدة» with the same text as v138.
+
 ## v138 — 2026-12-18 (البحث العربي بيلاقي الكلمة زي ما بتتكتب على الموبايل)
 
 ### What changed (for the user)
