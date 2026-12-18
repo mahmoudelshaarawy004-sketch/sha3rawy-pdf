@@ -79,7 +79,7 @@
      نص الـOCR والملاحظات والقلم وعلامة القراءة بتتخزن في localStorage بمفتاح فيه
      رقم الملف، ولما الملف بيتحذف من المكتبة المفاتيح دي بتفضل للأبد. بعد كام محاضرة
      التخزين بيمتلي، وساعتها حفظ نص الـOCR بيفشل من غير ما حد ياخد باله. */
-  const OWNED_PREFIXES = ['ocr:', 'ocrOffered:', 'ann:', 'ink:', 'page:', 'note:'];
+  const OWNED_PREFIXES = ['ocr:', 'ocrOffered:', 'ocrLang:', 'ann:', 'ink:', 'page:', 'note:'];
   async function sweepOrphans() {
     let ids = [];
     let readOk = false;
@@ -420,6 +420,20 @@
     return canvas ? {canvas, temp: false} : null;
   }
 
+  /* هل الشريحة فيها حبر فعلاً؟ بنعيّن نقطة من كل 16 بكسل، ولو أقل من 0.15%
+     منهم غامقين نعتبرها ورق فاضي */
+  function hasInk(ctx, W, H) {
+    try {
+      const d = ctx.getImageData(0, 0, W, H).data;
+      let dark = 0, seen = 0;
+      for (let i = 0; i < d.length; i += 4 * 16) {
+        seen++;
+        if ((d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) < 190) dark++;
+      }
+      return seen ? (dark / seen) > 0.0015 : true;
+    } catch (e) { return true; }
+  }
+
   /* شرايح أفقية من الصفحة — المحرّك بيقراها أحسن وأسرع من صورة واحدة كبيرة */
   function stripsOf(canvas) {
     const W = canvas.width, H = canvas.height;
@@ -434,7 +448,12 @@
       const c = document.createElement('canvas');
       c.width = W;
       c.height = hh;
-      c.getContext('2d').drawImage(canvas, 0, y0, W, hh, 0, 0, W, hh);
+      const x = c.getContext('2d', {willReadFrequently: true});
+      x.drawImage(canvas, 0, y0, W, hh, 0, 0, W, hh);
+      /* شريحة فاضية (نص الصفحة فوق والباقي ورق أبيض): مفيش فايدة نقراها،
+         ووقتها كان بيضيّع وقت وكمان بينزّل متوسط الثقة فيخلي التطبيق يعيد
+         القراءة بنسخة محسّنة من غير داعي */
+      if (!hasInk(x, W, hh)) { try { c.width = 0; c.height = 0; } catch (e) {} continue; }
       out.push(c);
     }
     return out;
@@ -458,8 +477,12 @@
       let r = null;
       try { r = await worker.recognize(c); } catch (e) { r = null; }
       const t = String((r && r.data && r.data.text) || '').trim();
-      if (t) text += t + '\n';
-      if (r && r.data && typeof r.data.confidence === 'number') { confSum += r.data.confidence; confN++; }
+      if (t) {
+        text += t + '\n';
+        /* متوسط الثقة على الشرايط اللي فيها نص بس — شريحة فاضية بترجّع 0
+           وكانت بتنزّل المتوسط فتخلي التطبيق يعيد القراءة من غير داعي */
+        if (r && r.data && typeof r.data.confidence === 'number') { confSum += r.data.confidence; confN++; }
+      }
       try { parts[i].width = 0; parts[i].height = 0; } catch (e) {}
       if (c && c !== parts[i]) { try { c.width = 0; c.height = 0; } catch (e) {} }
     }
@@ -505,11 +528,18 @@
     let lang = pickLang();
     const nm = (($('title') || {}).textContent || '').trim();
     if (!knownLang) {
+      const fid = await fileId();
+      const saved = fid ? get('ocrLang:' + fid) : '';
       if (langPick.name === nm && langPick.lang) {
         lang = langPick.lang;
         if (workerLang !== lang) { try { await worker.reinitialize(lang); workerLang = lang; } catch (e) {} }
+      } else if (saved === 'ara' || saved === 'eng') {
+        /* الملف ده اتقرا قبل كده، وعرفنا لغته — مش محتاجين نختبر تاني */
+        lang = saved;
+        if (workerLang !== lang) { try { await worker.reinitialize(lang); workerLang = lang; } catch (e) {} }
       } else {
         lang = await probeLang(worker, canvas, lang);
+        if (fid && (lang === 'ara' || lang === 'eng')) put('ocrLang:' + fid, lang);
       }
     }
     /* الأول على الصورة زي ما هي؛ لو النتيجة ضعيفة بنجرب نسخة التباين،
