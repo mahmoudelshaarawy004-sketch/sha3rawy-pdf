@@ -1,12 +1,46 @@
 # sha3rawy PDF — release notes
 
+## v138 — 2026-12-18 (البحث العربي بيلاقي الكلمة زي ما بتتكتب على الموبايل)
+
+### What changed (for the user)
+- البحث بقى يلاقي الكلمة مهما كتبتها بالطريقة الدارجة: «معده» بتلاقي «المعدة»، و«الغذائيه»
+  بتلاقي «الغذائية»، و«مسئول» و«مسؤول» زي بعض، وكذلك «الهضمي» و«الهضمى». قبل كده كان
+  بيرجّع «مفيش نتايج» على كلمة موجودة في الصفحة فعلاً، لمجرد إن الحرف الأخير مكتوب ه
+  بدل ة أو ئ بدل ي.
+
+### What was wrong (technical)
+- `library-search.js` `norm()` folded `أ إ آ` → `ا`, `ى` → `ي`, removed tashkeel and tatweel,
+  but left `ة`, `ؤ`, `ئ` and standalone `ء` alone. Measured on the live v137 build with a 3-page
+  Arabic scan whose OCR text contains «المعدة» and «الغذائية»:
+  «المعدة» → «لاقيته في صفحة 1», «المعده» → «مفيش نتايج في الملف ده»;
+  «الغذائية» → found, «الغذائيه» → «مفيش نتايج». Same for the library-wide search.
+- This hits him directly: the phone keyboard makes «ه» the default habit for «ة», and Arabic
+  OCR output itself is inconsistent about «ة/ه» and «ئ/ي».
+
+### Fix
+- `norm()` now also folds `ة` → `ه`, `ؤ` → `و`, `ئ` → `ي`, drops standalone `ء`, and folds `ٱ`
+  with the other alef forms. `flat()`, `reduce()`, `matchExact()` and `matchFuzzy()` all sit on
+  top of `norm()`, so the in-file search («بحث / Find» on an Arabic page) and the library-wide
+  search («بحث في المكتبة») both pick it up with no other change.
+
+### Verified (local build, same bytes as the batch, 390x844)
+- In-file search on the OCR'd Arabic scan, before → after: «المعده» «مفيش نتايج» → «لاقيته في صفحة 1»;
+  «الغذائيه» «مفيش نتايج» → «لاقيته في صفحة 1». All of «الهضمي / الهضمى / المعدة / المعده /
+  الأعراض / الاعراض / الغذائية / الغذائيه / امتصاص» now hit page 1.
+- No false positives: «زززززز», «حاجة مش موجودة» and «مسؤول» (a word not in the text) still
+  return «مفيش نتايج».
+- Library-wide search: «معده», «المعده» and «الغذائيه» each return the three pages of the scan.
+- Latin search untouched: «Cardiac» on sample.pdf still reports «1 نتيجة في الصفحة 1 · 1/4» with
+  one highlighted span.
+- No console or page errors.
+
 ## v137 — 2026-12-18 (افتح المحاضرة من برّه التطبيق)
 
 ### What changed (for the user)
-- بقى ينفع تفتح المحاضرة من برّه التطبيق: من مدير ملفات الموبايل، أو «افتح بواسطة»، أو
-  من مشاركة الملف، وتختار sha3rawy — الملف بيدخل المكتبة ويتفتح على طول في القارئ، سواء
-  كان PDF أو عرض PowerPoint (pptx). قبل كده كان لازم تفتح التطبيق الأول وتستورد الملف من
-  جوّه، والزرار ده مكانش موجود في قايمة «افتح بواسطة» أصلاً.
+- (سطح المكتب بس) بقى ينفع تفتح المحاضرة من برّه التطبيق على الكمبيوتر: من مدير الملفات
+  أو «افتح بواسطة» تختار sha3rawy، والملف يدخل المكتبة ويتفتح على طول، PDF أو pptx.
+  ملاحظة مهمة: Chrome على أندرويد مش بيدعم الخاصية دي خالص (File Handling API)، فالتطبيق
+  على الموبايل زي ما هو — الاستيراد من «＋ PDF» هو الطريق. الكود موجود ومش بيأذي حاجة.
 
 ### What was wrong (technical)
 - `sha3rawy.webmanifest` had no `file_handlers`, so Android never offered the installed app in
@@ -36,11 +70,13 @@
 - The `launchQueue` consumer path itself: scan-ar3.pdf imported and opened 1/3, 3 cards.
 - No console or page errors in any of the four runs.
 
-### Caveat
-The «افتح بواسطة» entry only appears for the **installed** app (not a browser tab), and Chrome
-registers the handler from the manifest at install/update time, so it may take one app restart
-after this update before the app shows up in that list. Nothing breaks if it never appears: the
-«＋ PDF» import is unchanged.
+### Caveat (corrected 2026-12-18)
+The File Handling API is **desktop-only**: caniuse lists Chrome for Android as not supported, and
+Chrome for Android does not register `file_handlers` for installed PWAs at all. So this changes
+nothing on his phone; the «＋ PDF» import stays the phone route. The manifest entry and
+`open-with.js` are kept because they are correct on desktop and inert elsewhere. The real Android
+route for «open with» is a Trusted Web Activity / Bubblewrap shell, which belongs to the Play Store
+work, not to this web app.
 
 ## v136 — 2026-12-18 (رسائل التطبيق بقت تبان، وتنضيف التخزين)
 
