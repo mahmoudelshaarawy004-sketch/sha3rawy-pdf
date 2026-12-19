@@ -1,5 +1,43 @@
 # sha3rawy PDF — release notes
 
+## v140 — 2026-12-19 (بيرجعك لنفس المكان اللي وقفت فيه)
+
+### What changed (for the user)
+- في القراءة المتصلة، لما تقفل المحاضرة وترجع تفتحها، التطبيق بقى يرجّعك لنفس المكان
+  جوه الصفحة — مش لأول الصفحة. قبل كده كان بيفتكر رقم الصفحة بس، فلو كنت واقف في نص
+  صفحة 90 (زي ما بيحصل في محاضرة طويلة) كنت بترجع لأول صفحة 90 كل مرة.
+- شريط «كمّل» في المكتبة لسه بيقول «وقفت عند صفحة 90»، وفوق كده بقى يفتحك على نفس السطر
+  اللي كنت واقف عنده.
+
+### What was wrong (technical)
+- The app persists `page:<fileId>` only, and on open it jumps to the top of that page
+  (`jumpContinuous`). In continuous mode one page is taller than the viewport, so the reader's
+  offset inside the page was lost. Measured on the live v139 build, 390x844, lecture300.pdf:
+  scrolled 218 px into page 57, back to the library, reopened → offset 0, page 57.
+- Nothing recorded the scroll offset, so there was no value to restore.
+
+### Fix
+- New `resume-offset.js`: on scroll (throttled to one write per 500 ms) it stores
+  `resume:<fileName>` = `{page, frac}` where `frac` is the reader's offset inside that page as a
+  fraction of the page height. When a file opens, a one-shot restore waits for the reader to be in
+  continuous mode with that page laid out, then scrolls the viewport by `(page top - viewport top)
+  + frac × page height`. It only fires when the app's current page equals the saved page, so an
+  explicit jump (page field, scrubber, bookmark) is never overridden.
+- Registered in `file-guard.js` and added to the service worker precache.
+
+### Verified (local build, same bytes as the batch)
+- 390x844: scrolled 273 px into page 90, left to the library, reopened → page 90, offset 273 px,
+  `resume:lecture300.pdf = {page: 90, frac: 0.5}`.
+- 800x1280 (tablet): offset 563 px before, 563 px after reopening.
+- Jumping to page 200 and reopening lands on page 200 at offset 0 — the old offset does not follow
+  him to a different page.
+- Single-page mode is untouched (the module does nothing when continuous mode is off).
+- No console or page errors in any run.
+- Also re-checked this round and found healthy: the side scrubber (drag to 80% → page 240 of 300,
+  counter follows), «انتقل لصفحة» in continuous mode (lands with the page exactly at the top),
+  bookmarks (add on 121, jump back to 121), zoom persisting across page turns, and dark mode
+  including the text sheet (light text on a dark surface).
+
 ## v139 — 2026-12-18 (استخراج النص بقى أسرع في المحاضرات المصوّرة)
 
 ### What changed (for the user)
