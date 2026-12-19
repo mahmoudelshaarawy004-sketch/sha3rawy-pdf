@@ -72,5 +72,6 @@
     .then(() => load('tool-chip.js'))
     .then(() => load('frame-meter.js'))
     .then(() => load('confirm-sheet.js'))
-    .then(() => load('open-with.js'));
+    .then(() => load('open-with.js'))
+    .then(() => load('resume-offset.js'));
 })();
