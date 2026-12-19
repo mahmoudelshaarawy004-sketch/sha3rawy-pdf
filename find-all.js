@@ -121,6 +121,27 @@
     spans.forEach(s => {
       if (norm(s.textContent).indexOf(needle) >= 0) { s.classList.add('faHit'); if (!first) first = s; }
     });
+    /* ملفات عربي كتير بتطلع طبقة نصها حرف حرف (ﺍ ﺏ ...) فمفيش span فيه الكلمة
+       كاملة — بنلزق الحروف اللي ورا بعض لحد ما الكلمة تبان ونعلّمهم */
+    if (!first && needle) {
+      let buf = '';
+      const map = [];
+      for (const s of spans) {
+        const t = norm(s.textContent);
+        if (!t) continue;
+        buf += t;
+        map.push(s);
+        const keep = Math.max(needle.length * 2, 8);
+        while (buf.length > keep) { buf = buf.slice(1); map.shift(); }
+        /* بعض الملفات بتطلع الحروف بترتيب بصري (من الشمال) فبنقارن الاتجاهين */
+        if (buf.endsWith(needle) || [...buf].reverse().join('').endsWith(needle)) {
+          map.forEach(el => el.classList.add('faHit'));
+          if (!first) first = map[0];
+          buf = '';
+          map.length = 0;
+        }
+      }
+    }
     if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function go(i, needle) {
@@ -223,5 +244,5 @@
     if (b) { bar.classList.remove('on'); clearHits(); scanFor = null; hits = []; at = -1; }
   }, true);
 
-  window.__sha3rawyFind = { run };
+  window.__sha3rawyFind = { run, paint: paintHits, clear: clearHits };
 })();
