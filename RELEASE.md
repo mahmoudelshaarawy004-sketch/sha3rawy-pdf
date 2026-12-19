@@ -1,5 +1,52 @@
 # sha3rawy PDF — release notes
 
+## v141 — 2026-12-19 (البحث العربي بيوديك للصفحة وبيعلّم الكلمة)
+
+### What changed (for the user)
+- لما تدوّر على كلمة عربي في محاضرة، التطبيق بقى يوديك للصفحة اللي فيها الكلمة فعلاً ويعلّمها
+  بلون في الصفحة — زي بحث الإنجليزي بالظبط. قبل كده كان بيقول «لاقيته في صفحة كذا» والقارئ
+  واقف مكانه، ومفيش أي علامة بتوريك الكلمة فين.
+- الكلمة اللي مش موجودة بقت بتمسح العلامة القديمة بدل ما تسيب علامة نتيجة قديمة على الصفحة.
+- ومفيش رسالة متناقضة: كان بيظهر تحت البحث «مفيش نتائج» في نفس اللحظة اللي الصفحة بتتنقل فيها.
+
+### What was wrong (technical)
+- `library-search.js` `arabicFindNow()` set `#pagejump` and dispatched `change` once. The app's
+  handler is `if (doc && !busy) { page = ...; render() }`, so a jump issued while the reader was
+  still rendering was silently dropped: measured on the live v140 build, from page 3/3 with
+  «المعدة» the status said «لاقيته في صفحة 1» while the counter stayed on 3/3.
+- Nothing highlighted the hit. `find-all.js` highlights Latin hits by matching `.textLayer span`
+  text, but Arabic PDFs emit one presentation-form glyph per span («ﻲ», «ﻤ», «ﻀ», «ﻬ», «ﻟ» …), so
+  no single span ever contains a word and the match found nothing.
+- The click hook used `stopPropagation()`, which does not stop another capture listener on the
+  same node, so `find-all` also ran and printed «مفيش نتائج» into its bar while the Arabic result
+  was correct.
+
+### Fix
+- `arabicFindNow()` now retries the jump up to 14 times (250 ms apart) until the counter actually
+  reaches the target page, and only then reports «لاقيته في صفحة N»; if it never moves it says
+  «الصفحة اللي فيها النتيجة هي N» instead of pretending it navigated.
+- `find-all.js` `paintHits()` gained a glyph-run fallback: when no span contains the needle, it
+  concatenates consecutive span texts (NFKC-normalised, so presentation forms fold to base
+  letters), tests both reading directions, and marks the spans that make up the word. Latin
+  matching is unchanged and runs first.
+- `window.__sha3rawyFind` now exposes `paint` and `clear`; `arabicFindNow()` clears the previous
+  marks at the start of every search and paints the new hit after the jump.
+- The Arabic search hook now calls `stopImmediatePropagation()` and hides `#faBar`, so only one
+  search path speaks.
+
+### Verified (local build, same bytes as the batch, 390x844, no console errors)
+- Arabic digital PDF (3 pages, text layer of presentation-form glyphs), searched «المعدة» from
+  page 3/3: reader moved to 1/3, 7 spans highlighted, status «لاقيته في صفحة 1» (screenshot
+  attached; the version pill in it reads v140 because the screenshot comes from the local test
+  copy, the batch bumps it to v141).
+- Same word typed colloquially («المعده»): same jump and highlight.
+- A word that is not in the file («كلمةمشموجودة»): «مفيش نتايج في الملف ده» and the previous
+  highlight is cleared (0 marks).
+- Latin regression: «Cardiac» on sample.pdf still reports «1 نتيجة في الصفحة 1 · 1/4» with one
+  highlighted span.
+- Scanned pages still have no text layer to mark; there the search keeps its old behaviour
+  (jump only), which is expected.
+
 ## v140 — 2026-12-19 (بيرجعك لنفس المكان اللي وقفت فيه)
 
 ### What changed (for the user)
