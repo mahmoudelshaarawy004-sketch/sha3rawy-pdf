@@ -313,6 +313,9 @@
 
   async function arabicFindNow(q) {
     const say = t => { const s = $('status'); if (s) s.textContent = t; };
+    /* تعليم搜索结果 القديم لازم يتمسح قبل أي بحث جديد، وإلا كلمة مش موجودة
+       بتسيب علامة نتيجة قديمة على الصفحة */
+    try { if (window.__sha3rawyFind && window.__sha3rawyFind.clear) window.__sha3rawyFind.clear(); } catch (e) {}
     say('بدور…');
     try {
       const name = (($('title') || {}).textContent || '').trim();
@@ -322,9 +325,23 @@
       const exact = pages.findIndex(t => matchExact(t, qFlat));
       const i = exact >= 0 ? exact : pages.findIndex(t => matchFuzzy(t, qFlat));
       if (i < 0) { say('مفيش نتايج في الملف ده'); return; }
-      const j = $('pagejump');
-      if (j) { j.value = String(i + 1); j.dispatchEvent(new Event('change', {bubbles: true})); }
-      say('لاقيته في صفحة ' + (i + 1));
+      const want = i + 1;
+      const nowPage = () => +(((($('page') || {}).textContent) || '').split('/')[0].trim()) || 0;
+      /* القارئ ساعات يكون مشغول في الرسم فبيتجاهل القفزة — بنفضل نجرب
+         لحد ما الصفحة تتغيّر فعلاً بدل ما نقول «لاقيته» والقارئ واقف مكانه */
+      for (let k = 0; k < 14 && nowPage() !== want; k++) {
+        const j = $('pagejump');
+        if (j) { j.value = String(want); j.dispatchEvent(new Event('change', {bubbles: true})); }
+        await new Promise(r => setTimeout(r, 250));
+      }
+      const moved = nowPage() === want;
+      /* نعلّم الكلمة في الصفحة زي بحث الإنجليزي بالظبط */
+      try {
+        const fa = window.__sha3rawyFind;
+        if (fa && fa.clear) fa.clear();
+        if (fa && fa.paint && moved) setTimeout(() => fa.paint(want, norm(q)), 400);
+      } catch (e) {}
+      say((moved ? 'لاقيته في صفحة ' : 'الصفحة اللي فيها النتيجة هي ') + want);
     } catch (e) { say('مش قادر أدوّر دلوقتي'); }
   }
 
@@ -339,7 +356,11 @@
       const q = (($('search') || {}).value || '').trim();
       if (!isAr(q)) return;
       ev.preventDefault();
-      ev.stopPropagation();
+      /* لازم stopImmediatePropagation: بحث find-all مسجّل على نفس الـdocument،
+         و stopPropagation لوحدها مش بتمنعه فكان بيطلّع «مفيش نتائج» فوق نتيجة عربية صحيحة */
+      ev.stopImmediatePropagation();
+      const bar = document.getElementById('faBar');
+      if (bar) bar.classList.remove('on');
       arabicFindNow(q);
     }, true);
     document.addEventListener('keydown', ev => {
@@ -349,7 +370,9 @@
       const q = (t.value || '').trim();
       if (!isAr(q)) return;
       ev.preventDefault();
-      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      const bar = document.getElementById('faBar');
+      if (bar) bar.classList.remove('on');
       arabicFindNow(q);
     }, true);
   }
