@@ -1,5 +1,37 @@
 # sha3rawy PDF — release notes
 
+## v142 — 2026-12-20 (البحث في المكتبة بقى يلاقي المحاضرات الجديدة)
+
+### What changed (for the user)
+- لما تضيف محاضرة جديدة، البحث في المكتبة بقى يلاقيها فورًا. قبل كده كان بيدوّر في
+  الفهرس القديم بس، فالمحاضرة اللي لسه ضايفها كانت بترجع «مفيش نتائج» لحد ما تقفل التطبيق
+  وتفتحه تاني.
+- ولو حذفت محاضرة، نتايجها بتختفي من البحث على طول بدل ما تفضل تظهر وانت تضغط عليها وتلاقيها مش موجودة.
+
+### What was wrong (technical)
+- `library-search.js` cached the index in a module variable (`let index = null`) and `panel()`
+  only called `build()` when `index` was falsy. Nothing invalidated it when the library changed,
+  so the index lived for the whole session. Measured on the live v141 build: after indexing one
+  file («1 ملف · 8 صفحة متفهرسة»), importing a second 3-page file and reopening the panel still
+  said «1 ملف · 8 صفحة متفهرسة»; a word that appears only in the new file («الببسين») returned
+  nothing, while a word from the old file still returned 4 hits.
+- Deletions had the same problem in reverse: the index kept the removed file and its pages.
+
+### Fix
+- New `libSig()` reads the stored file ids from IndexedDB and joins them into a signature.
+  `build()` records the signature it built from (`indexSig`); `panel()` compares the live
+  signature with it on open and rebuilds when they differ. Unchanged library → no rebuild
+  (measured 17 ms to reopen the panel with 2 files already indexed).
+- Per-file page text stays cached in localStorage as before, so a rebuild only re-parses files
+  that are actually new.
+
+### Verified (local test copy, 390x844 dpr2, fresh profile)
+- index 1 file → «1 ملف · 8 صفحة» → import a second file → reopen → «2 ملف · 11 صفحة»
+- «الببسين» (only in the new file) → 3 نتائج, all ar-text3.pdf, pages 1/2/3
+- «Cardiac» (old file) → still 4 نتائج
+- delete the new file → reopen → «1 ملف · 8 صفحة», and «الببسين» returns nothing (no stale rows)
+- no console errors
+
 ## v141 — 2026-12-19 (البحث العربي بيوديك للصفحة وبيعلّم الكلمة)
 
 ### What changed (for the user)
