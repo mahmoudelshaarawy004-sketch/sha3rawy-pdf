@@ -1,5 +1,39 @@
 # sha3rawy PDF — release notes
 
+## v143 — 2026-12-20 (زر «+ مادة» بقى بيعمل حاجة فعلاً)
+
+### What changed (for the user)
+- زر «+ مادة» في شريط المواد كان بيطلب منك اسم المادة وبعدها مفيش أي حاجة بتحصل: الاسم
+  بيضيع والمادة مش بتتعمل. دلوقتي بيسألك الاسم، وبعدها بيعرض لك محاضراتك تختار واحدة
+  تتنتقل للمادة الجديدة على طول.
+- بعد كده المادة بتظهر في الشريط بعددها، وتقدر تحط فيها باقي المحاضرات من زر «مادة»
+  اللي على كل محاضرة — والمادة الجديدة بقت موجودة في القايمة هناك من أول لحظة.
+
+### What was wrong (technical)
+- `folders.js` built the subject chips and the sheet's options from the files' own `folder`
+  field only, so a subject with no files could not exist. The «+ مادة» chip called
+  `sheet(null)`, and in that state `doAdd()` just appended a button to the sheet's list, while
+  `mk()` on every option started with `if (!rec) { el.remove(); return; }`. Result: typing a
+  name and pressing «أضف» closed the sheet and discarded the name. Measured on the live v142
+  build: after «+ مادة» → «فسيولوجي» → «أضف» the bar still read «كل المواد 2 · + مادة» and the
+  per-file sheet offered only «بدون مادة».
+- The working path (create a subject from a file's «مادة» sheet) was never broken: measured
+  «فسيولوجي 1» in the bar, filter narrowed to that file, and it survived a reload.
+
+### Fix
+- `sheet(rec, {create:true})` from the bar: after the name, the sheet switches to a file list
+  (newest first, each row shows its current subject) and assigning a file creates the subject
+  in one step. In create mode the sheet no longer shows the subject rows, since no file is
+  selected yet.
+- No new storage and no orphan labels: a subject still exists only as long as a file carries
+  it, so an unused name cannot pile up in the bar.
+
+### Verified (local test copy, fresh profile, no console errors)
+- «+ مادة» → «فسيولوجي» → pick `sample.pdf` → bar «فسيولوجي 1», filter shows only that file.
+- second file assigned from its own «مادة» sheet → «فسيولوجي 2»; survived a reload.
+- unassign both → chip disappears, bar back to «كل المواد 2 · + مادة».
+- existing path unchanged: «مادة» on a card still lists «بدون مادة» + the subjects.
+
 ## v142 — 2026-12-20 (البحث في المكتبة بقى يلاقي المحاضرات الجديدة)
 
 ### What changed (for the user)
