@@ -25,6 +25,10 @@
   #sjNew input{flex:1;min-width:0;padding:12px;border-radius:13px;border:1px solid var(--line,#dbe3ea);background:var(--surface,#fff);color:var(--ink);font:inherit;font-size:13.5px}
   #sjNew button{flex-shrink:0;white-space:nowrap;border:0;border-radius:13px;padding:12px 16px;background:var(--accent);color:var(--accent-ink,#062a24);font-weight:750}
   #sjClose{margin-top:10px;width:100%;border:0;border-radius:999px;padding:12px;background:var(--bg,#eef1f7);color:var(--ink);font-weight:750}
+  #sjList button.sjFile{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+  #sjList button.sjFile small{font-size:11.5px;font-weight:600;color:var(--muted,#66738d)}
+  #sjList button.sjFile.on small{color:inherit;opacity:.85}
+  #sjList .sjNone{color:var(--muted,#66738d);font-size:12.5px;text-align:center;padding:14px 8px;line-height:1.6}
   `;
   document.head.append(css);
 
@@ -110,7 +114,7 @@
     add.type = 'button';
     add.className = 'add';
     add.textContent = '+ مادة';
-    add.onclick = () => sheet(null);
+    add.onclick = () => sheet(null, {create: true});
     bar.append(add);
 
     /* استبدل زر "مادة" في كل كارت بشيت مرتب */
@@ -129,9 +133,12 @@
     });
   }
 
-  function sheet(rec) {
+  async function sheet(rec, opts) {
+    const create = !!(opts && opts.create);
     const old = $('sjSheet');
     if (old) old.remove();
+    /* من شريط المواد مفيش ملف محدّد، فبنجيب أحدث قائمة قبل ما نبني الشيت */
+    if (create) list = await all();
     const subjects = [...new Set(list.map(f => (f.folder || '').trim()).filter(Boolean))].sort();
     const el = document.createElement('div');
     el.id = 'sjSheet';
@@ -143,7 +150,8 @@
     el.append(card);
     el.onclick = e => { if (e.target === el) el.remove(); };
     document.body.append(el);
-    card.querySelector('.sjName').textContent = rec ? rec.name : 'اختار مادة، وهتتطبق على الملف اللي هتفتحه';
+    card.querySelector('.sjName').textContent = rec ? rec.name
+      : (create ? 'اكتب اسم المادة، وبعدها اختار المحاضرة اللي تنقلها' : 'اختار مادة، وهتتطبق على الملف اللي هتفتحه');
     const listEl = $('sjList');
     const cur = rec ? (rec.folder || '').trim() : '';
     const mk = (label, value) => {
@@ -159,15 +167,49 @@
       };
       return b;
     };
-    listEl.append(mk('بدون مادة', ''));
-    subjects.forEach(s => listEl.append(mk(s, s)));
+    /* في وضع "مادة جديدة" مفيش ملف محدّد، فمفيش معنى لعرض المواد الحالية هنا */
+    if (!create) {
+      listEl.append(mk('بدون مادة', ''));
+      subjects.forEach(s => listEl.append(mk(s, s)));
+    }
     $('sjClose').onclick = () => el.remove();
     const input = card.querySelector('#sjNew input');
     const addBtn = card.querySelector('#sjNew button');
+    /* من شريط المواد: بعد الاسم بنعرض المحاضرات ونختار واحدة تتنتقل للمادة.
+       قبل كده كان الزر بيسيب اسم المادة يضيع ومفيش أي حاجة بتتعمل. */
+    const pickFileFor = (subject) => {
+      const dup = subjects.includes(subject);
+      card.querySelector('h3').textContent = dup ? 'أضف للمادة «' + subject + '»' : 'مادة جديدة «' + subject + '»';
+      card.querySelector('.sjName').textContent = 'اختار المحاضرة اللي تتنتقل للمادة دي';
+      listEl.replaceChildren();
+      const nb = $('sjNew');
+      if (nb) nb.remove();
+      if (!list.length) {
+        const d = document.createElement('div');
+        d.className = 'sjNone';
+        d.textContent = 'مفيش محاضرات في المكتبة لسه. ضيف محاضرة الأول وبعدها ارجع حدّد المادة.';
+        listEl.append(d);
+        return;
+      }
+      list.slice().sort((a, b) => (b.last || 0) - (a.last || 0)).forEach(f => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sjFile' + ((f.folder || '').trim() === subject ? ' on' : '');
+        const n = document.createElement('span');
+        n.textContent = f.name;
+        const sub = document.createElement('small');
+        sub.textContent = (f.folder || '').trim() ? 'دلوقتي في: ' + f.folder : 'دلوقتي بدون مادة';
+        b.append(n, sub);
+        b.onclick = async () => { await setFolder(f.id, subject); el.remove(); refresh(); };
+        listEl.append(b);
+      });
+    };
+
     const doAdd = async () => {
       const v = input.value.trim();
       if (!v) return;
       if (rec) { await setFolder(rec.id, v); el.remove(); refresh(); return; }
+      if (create) { input.value = ''; pickFileFor(v); return; }
       input.value = '';
       if (!listEl.textContent.includes(v)) listEl.append(mk(v, v));
     };
