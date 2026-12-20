@@ -7,6 +7,7 @@
   const MAX_CACHE = 2.5 * 1024 * 1024;
 
   let index = null;          // [{id,name,kind,pages:[text]}]
+  let indexSig = '';         // بصمة المكتبة وقت بناء الفهرس
   let building = false;
   let cacheBytes = 0;
 
@@ -83,6 +84,15 @@
     } catch (e) { return []; }
   }
 
+  /* بصمة المكتبة: بتتغيّر لما يتضاف ملف أو يتحذف، عشان فهرس البحث ما يفضلش
+     قديم ويدوّر في ملفات اتشالت أو يفوّت محاضرة جديدة */
+  async function libSig() {
+    try {
+      const files = await stored();
+      return files.map(f => String(f.id || '')).sort().join('|');
+    } catch (e) { return ''; }
+  }
+
   function cached(id) {
     try {
       const v = localStorage.getItem(LS + id);
@@ -150,6 +160,7 @@
       out.push({id: f.id, name: f.name, kind: f.kind, pages: pages || []});
     }
     index = out;
+    indexSig = await libSig();
     building = false;
     return index;
   }
@@ -272,7 +283,10 @@
     const list = $('lsList');
     input.focus();
 
-    if (!index) {
+    const sigNow = await libSig();
+    if (!index || (sigNow && sigNow !== indexSig)) {
+      /* المكتبة اتغيّرت (ملف جديد أو ملف اتحذف): الفهرس القديم مش صالح */
+      index = null;
       await build((i, total, name) => { state.textContent = 'بفهرس ' + i + ' من ' + total + ' — ' + name; });
     }
     const pages = index.reduce((a, f) => a + f.pages.length, 0);
