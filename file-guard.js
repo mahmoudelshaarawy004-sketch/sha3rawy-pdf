@@ -74,5 +74,6 @@
     .then(() => load('confirm-sheet.js'))
     .then(() => load('open-with.js'))
     .then(() => load('resume-offset.js'))
-    .then(() => load('pagejump-retry.js'));
+    .then(() => load('pagejump-retry.js'))
+    .then(() => load('word-pick.js'));
 })();
