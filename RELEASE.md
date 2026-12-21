@@ -1,5 +1,45 @@
 # sha3rawy PDF — release notes
 
+## v146 — 2026-12-21 (صور → PDF بقى فيه نص يتقرا ويتدوّر عليه)
+
+### What changed (for the user)
+- لما تحوّل صور المحاضرة لـPDF، الملف بقى جوّاه نص حقيقي: تقدر تدوّر على كلمة في
+  أي قارئ PDF، وتنسخ منها، مش صورة وخلاص. قبل كده الملف كان صور بس ومفيش أي حرف
+  جوّاه — البحث فيه كان بيرجع صفر دايمًا.
+- الحفظ بقى بياخد وقت أطول شوية (حوالي ثانية لكل صورة) لأنه بيقرا الصفحة الأول،
+  وبيكتب لك «بقرا الصفحة ٢ من ٤…» وهو شغال.
+- لو حصلت أي مشكلة في القراءة أو الخط، الـPDF بيتحفظ زي الأول بالصور — الحفظ
+  مايقفش أبدًا.
+
+### What was wrong (technical)
+- `photo-to-pdf.js` `save()` drew each photo as a JPEG on an A4 page with pdf-lib and
+  nothing else. Measured on the live build with four phone-style photos (glare, tilted,
+  shadow, Arabic+English): 4 pages, 232,950 B, export 493 ms, and **0 characters of text on
+  every page** — `pdftotext` and pdf.js both returned nothing, so the file is not searchable
+  or selectable in any reader outside sha3rawy.
+
+### Fix
+- At save time each page's canvas is OCR'd (tesseract.js `ara+eng`, same preprocessing idea as
+  `ocr.js`: grayscale + contrast, 1400 px) and every recognised word is drawn on the page as
+  invisible text (`opacity: 0`) at its own box, scaled from canvas pixels to the A4 image rect.
+  Arabic words use an embedded subset of Noto Naskh Arabic (`NotoNaskhArabic-Regular.ttf`, new
+  repo file, precached); Latin-only words use Helvetica so they are encodable too.
+- Progress is reported per page; the whole text layer is wrapped in try/catch so a failed OCR
+  or font load still saves the image-only PDF.
+
+### Verified (local test copy, 390x844, fresh profile, same four photos)
+| | before | after |
+|---|---|---|
+| text characters in the 4-page export | 0 | 3,033 (per page 147 / 329 / … ) |
+| search «الفلترة» in poppler | 0 hits | 3 hits |
+| search «الكلوية» / «الكلى» / «الجسم» / «الفضلات» | 0 | 4 / 4 / 4 / 4 |
+| Latin terms | 0 | «Potassium» 1, «CKD» 1; «Creatinine», «GFR», «Dialysis» still 0 (OCR read them wrong) |
+| export time, 4 pages | 493 ms | ~4.6 s |
+| file size | 232,950 B | 257,329 B |
+- Crop / rotate / reorder with three photos still works with the new save path: 90° rotation,
+  crop and reorder all land in the exported pages, 3.8 s for three pages.
+- No console errors in either flow.
+
 ## v145 — 2026-12-21 (الكلمة العربي بقت كلمة، مش حرف)
 
 ### What changed (for the user)
