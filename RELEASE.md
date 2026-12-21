@@ -1,5 +1,37 @@
 # sha3rawy PDF — release notes
 
+## v144 — 2026-12-21 (رقم الصفحة بقى يوصلك على طول)
+
+### What changed (for the user)
+- أول ما تفتح محاضرة كبيرة وتكتب رقم صفحة، التطبيق بقى يوديك للصفحة على طول. قبل كده
+  أول طلب بعد الفتح كان بيروح هدر: تكتب ١٢٠ والصفحة ما بتتغيّرش، وتكتبه تاني فيشتغل.
+- ولو علّمت صفحة بعد ما قفزت لها، العلامة بقت بتتسجّل على الصفحة الصح.
+
+### What was wrong (technical)
+- The shell's `#pagejump` handler is `if (doc && !busy) { page = ...; render(); }`. While a
+  300-page lecture is still mounting, `busy` is true, so the change event is swallowed with no
+  feedback and the input keeps showing the number the user typed.
+- Measured on the live v143 build (390x844 dpr2, fresh profile, 300-page lecture): a jump to
+  page 120 issued right after the reader opened left the counter on «1 / 300»; the next five
+  jumps (240, 60, 300, 15, 180) all landed. In a second run, a bookmark taken right after a
+  swallowed jump stored page 41 instead of the page that was typed.
+
+### Fix
+- New `pagejump-retry.js` (loaded from `file-guard.js`, added to the SW precache): it watches
+  `#pagejump` changes in the capture phase and, if the counter has not moved to the target
+  after 180 ms, re-dispatches the same change every 150 ms until it does (max 12 tries, ~1.8 s).
+  It never clamps the number itself, because the app already clamps to the open document's page
+  count — an early clamp would have used the previous document's page count.
+
+### Verified (local test copy, fresh profile, no console errors)
+- 390x844: first jump right after opening a 300-page lecture → 120 ✓ (was 1), then 240, 60,
+  300, 15, 180 → all 5 ✓.
+- bookmark taken 80 ms after a jump → stored [90] and the counter read 90 ✓.
+- small 8-page lecture: jumps 5, 8, 2 → all ✓; then open the 300-page lecture and jump to 40
+  immediately → 40 ✓ even though the input still carried the old file's max.
+- out of range (999 on a 300-page lecture) → lands on 300 and the retry stops.
+- 800x1280: same results; the ‹ › page buttons still work.
+
 ## v143 — 2026-12-20 (زر «+ مادة» بقى بيعمل حاجة فعلاً)
 
 ### What changed (for the user)
