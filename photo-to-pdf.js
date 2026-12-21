@@ -180,7 +180,7 @@
     return c;
   }
 
-  function jpegOf(p) {
+  function canvasOf(p) {
     let src = rotated(p);
     if (p.crop) {
       const c = p.crop;
@@ -202,7 +202,69 @@
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, out.width, out.height);
     ctx.drawImage(src, 0, 0, out.width, out.height);
-    return out.toDataURL('image/jpeg', 0.85);
+    return out;
+  }
+
+  function jpegOf(p) { return canvasOf(p).toDataURL('image/jpeg', 0.85); }
+
+  /* ---------- طبقة نص مخفية (OCR) ----------
+     قبل كده الـPDF كان صور بس: مفيش أي حرف جوّاه، فمش بيتدوّر في أي قارئ
+     خارج التطبيق. بنقرا كل صفحة ونحط كلماتها تحت الصورة بخط شفاف. */
+  const FONT_URL = './NotoNaskhArabic-Regular.ttf';
+  const FONTKIT_URL = 'https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js';
+  let fontBytesP = null, fontkitP = null;
+
+  function loadScript(url) {
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = url;
+      s.onload = res;
+      s.onerror = () => rej(new Error('cdn'));
+      document.head.append(s);
+    });
+  }
+  function loadFontkit() {
+    if (!fontkitP) fontkitP = loadScript(FONTKIT_URL).then(() => window.fontkit).catch(() => null);
+    return fontkitP;
+  }
+  function loadFontBytes() {
+    if (!fontBytesP) fontBytesP = fetch(FONT_URL, { cache: 'force-cache' })
+      .then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    return fontBytesP;
+  }
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    return loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js')
+      .then(() => window.Tesseract).catch(() => null);
+  }
+  /* نفس فكرة ocr.js: رمادي وتباين أعلى، لأن صور التليفون بتبقى داكنة */
+  function prepped(canvas) {
+    const k = Math.min(1, 1400 / Math.max(canvas.width, canvas.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(canvas.width * k));
+    c.height = Math.max(1, Math.round(canvas.height * k));
+    const ctx = c.getContext('2d');
+    ctx.drawImage(canvas, 0, 0, c.width, c.height);
+    try {
+      const d = ctx.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 4) {
+        const g = d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
+        const v = Math.max(0, Math.min(255, (g - 128) * 1.35 + 128));
+        d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
+      }
+      ctx.putImageData(d, 0, 0);
+    } catch (e) {}
+    return c;
+  }
+  async function wordsOf(canvas, worker) {
+    if (!worker) return [];
+    try {
+      const r = await worker.recognize(prepped(canvas));
+      const ws = (r && r.data && r.data.words) || [];
+      return ws.filter(w => w && w.text && w.text.trim()).map(w => ({
+        t: w.text.trim(), x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1
+      }));
+    } catch (e) { return []; }
   }
 
   async function loadLib() {
@@ -223,18 +285,56 @@
     busy = true;
     say('بجهّز الـPDF…');
     try {
-      const { PDFDocument } = await loadLib();
+      const { PDFDocument, StandardFonts } = await loadLib();
       const doc = await PDFDocument.create();
       const A4 = [595.28, 841.89];
+      /* طبقة النص: بنجهّز الخط والمحرك مرة واحدة، ولو فشل أي حاجة بنحفظ الصور بس */
+      let font = null, worker = null;
+      try {
+        const [kit, fbytes, T] = await Promise.all([loadFontkit(), loadFontBytes(), loadTesseract()]);
+        if (kit && fbytes) {
+          doc.registerFontkit(kit);
+          font = await doc.embedFont(new Uint8Array(fbytes), { subset: true });
+        }
+        if (T) worker = await T.createWorker('ara+eng', 1, {});
+      } catch (e) { font = null; worker = null; }
+      let pi = 0;
       for (const p of photos) {
-        const url = jpegOf(p);
+        pi++;
+        const canvas = canvasOf(p);
+        if (worker) say('بقرا الصفحة ' + pi + ' من ' + photos.length + '…');
+        const words = worker ? await wordsOf(canvas, worker) : [];
+        const url = canvas.toDataURL('image/jpeg', 0.85);
         const bytes = await (await fetch(url)).arrayBuffer();
         const img = await doc.embedJpg(bytes);
         const page = doc.addPage(A4);
         const k = Math.min(A4[0] / img.width, A4[1] / img.height);
         const w = img.width * k, h = img.height * k;
-        page.drawImage(img, {x: (A4[0] - w) / 2, y: (A4[1] - h) / 2, width: w, height: h});
+        const ix = (A4[0] - w) / 2, iy = (A4[1] - h) / 2;
+        page.drawImage(img, { x: ix, y: iy, width: w, height: h });
+        if (font && words.length) {
+          const sx = w / canvas.width, sy = h / canvas.height;
+          /* الكلمات الإنجليزي بخط عادي، لأن خط العربي ممكن ميبقاش فيه حروفهم */
+          let helv = null;
+          try { helv = await doc.embedFont(StandardFonts.Helvetica); } catch (e) {}
+          /* كلمة كلمة: ده اللي بيخلّي البحث في القارئ يلاقي الكلمة العربي.
+             الترتيب جوّه الصفحة بيطلع مش زي السطر الأصلي، بس الكلمات نفسها
+             موجودة وبتبان في البحث — وده اللي كان ناقص خالص قبل كده. */
+          for (const wd of words) {
+            const size = Math.max(2, (wd.y1 - wd.y0) * sy * 0.92);
+            const latinOnly = !/[\u0600-\u06FF\uFB50-\uFEFF]/.test(wd.t);
+            try {
+              page.drawText(wd.t, {
+                font: latinOnly && helv ? helv : font,
+                x: ix + wd.x0 * sx,
+                y: iy + (canvas.height - wd.y1) * sy,
+                size, opacity: 0
+              });
+            } catch (e) {}
+          }
+        }
       }
+      if (worker) { try { await worker.terminate(); } catch (e) {} }
       const out = await doc.save();
       const stamp = new Date().toISOString().slice(0, 10);
       const f = new File([out], 'صور-' + stamp + '.pdf', { type: 'application/pdf' });
