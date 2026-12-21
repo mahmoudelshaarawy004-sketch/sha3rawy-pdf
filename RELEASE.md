@@ -1,5 +1,47 @@
 # sha3rawy PDF — release notes
 
+## v145 — 2026-12-21 (الكلمة العربي بقت كلمة، مش حرف)
+
+### What changed (for the user)
+- لما تضغط على كلمة في محاضرة عربي، التطبيق بقى يحدد الكلمة نفسها («الهضمي») بدل
+  حرف واحد («ﻲ»)، والكلمة دي هي اللي بتتحفظ في المراجعة وبتروح للقاموس والترجمة.
+- ولو صفحة نصّها مش مرتّب بحيث مينفعش يتأكد من الكلمة، بيقول لك كده ومش بيحفظ أي
+  حرف — أحسن من إنه يحفظ حاجة غلط.
+
+### What was wrong (technical)
+- The reader picked words out of the DOM text layer, one span at a time. Arabic PDFs
+  built by wkhtmltopdf-style tooling emit one presentation-form glyph per span, so a tap
+  selected a single letter: measured on the live build, tapping a word and pressing
+  «حفظ» stored «ﻲ» in `cards`, and the review card read «ﻲ» with «مش موجود في القاموس».
+- Gluing spans back together in DOM order is not a fix: in one of the test files the spans
+  run in visual order and the glyph rects do not map to logical order, which produced
+  confident wrong words («لجها» for «الجهاز»). A wrong word is worse than a letter.
+
+### Fix
+- New `word-pick.js` (loaded from `file-guard.js`, precached by the SW). It reads the page's
+  own text items from pdf.js (`getTextContent`) and rebuilds words from them: items are
+  grouped into lines, and a line whose Arabic items run right-to-left (x decreasing) is
+  treated as logical order — trusted; a line whose items run left-to-right is flagged as
+  visual order — untrusted. Characters are folded with NFKC, words are cut on whitespace,
+  punctuation and gaps larger than 0.16 × glyph height.
+- A tap resolves to the nearest word. Trusted + at least two Arabic letters → the word goes
+  into the term box, the app's single-glyph mark is hidden and replaced by a word-sized
+  mark, and «حفظ»/«نسخ» are taken over so they use that word.
+- Untrusted page or a one-letter result → nothing is saved, the term box is cleared and the
+  reader says «نص الصفحة دي مش مرتّب…» or «مش عارف أحدد الكلمة دي… اقرأ الصفحة الأول».
+- English pages are untouched: the module steps aside and the app's own picker runs.
+
+### Verified on four different Arabic pipelines (fresh profile per file, 390x844)
+| file | how it was made | tapped | stored |
+|---|---|---|---|
+| ar-wk.pdf | HTML → wkhtmltopdf (normal Arabic font, per-glyph layer) | محاضرة / الجهاز / لهضمي | محاضرة / الجهاز / لهضمي |
+| ar-word.pdf | .docx → LibreOffice PDF export (one item per line) | المحاضرة / الجهاز | المحاضرة / الجهاز |
+| ar-ocr.pdf | page image + per-word invisible text layer (OCR-style) | المحاضرة / الجهاز | المحاضرة / الجهاز |
+| ar-glyph.pdf | per-glyph visual-order layer (the old test deck) | any word | refused: «نص الصفحة دي مش مرتّب…», `cards` untouched |
+- Latin: tapping «Physiology» in sample.pdf still stores «Physiology» with the app's own mark.
+- 300-page lecture with the module loaded: 426 ms to reading / 677 ms to painted page
+  (baseline before this change: 532 / 686), heap 9 MB, 6 canvases 17 MB — no regression.
+
 ## v144 — 2026-12-21 (رقم الصفحة بقى يوصلك على طول)
 
 ### What changed (for the user)
