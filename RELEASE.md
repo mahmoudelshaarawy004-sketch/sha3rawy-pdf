@@ -1,5 +1,42 @@
 # sha3rawy PDF — release notes
 
+## v148 — 2026-12-22 (التظليل بقى شغال على التليفون)
+
+### What changed (for the user)
+- تقدر تظلّل جملة في المحاضرة بإيدك: اضغط على الكلمة، وبعدها من الشريط اللي بيطلع
+  فيه «تظليل / تحته خط / شطب / ملاحظة» — والتظليل بيفضل محفوظ على الصفحة بعد ما
+  تقفل وتفتح. قبل كده الشريط ده ماكانش بيظهر خالص على التليفون، فالتظليل الوحيد
+  كان بالقلم وخلاص.
+- ولو الصفحة نصها مش مرتّب (الملفات اللي زي ديك), التطبيق بيسيبك تحدد جملة عادي
+  وتظلّلها، بس لسه مايحفظش حرف واحد في المراجعة.
+
+### What was wrong (technical)
+- `annotations.js` built its selection from `window.getSelection()`. The app's own picker
+  calls `getSelection()?.removeAllRanges()` on every pointerup and then draws its own
+  `.study-selection` marks, so `collectRects()` always saw a collapsed selection: measured on
+  the live v147 build at 390x844 with touch, after tapping a word the bar's computed display
+  was `none` and nothing could be highlighted. The pen worked; the text tools did not.
+- A second, smaller problem: v145's `word-pick.js` stopped propagation on pages it refuses,
+  which also killed the app's picker, so «تحديد جملة» and copy did nothing there even though
+  the refusal message suggested them.
+
+### Fix
+- `annotations.js` gains `appSelectionRects()`: when there is no native selection it reads the
+  app's own `.study-selection` marks (rects relative to the page slot, text from the term box)
+  and shows the same bar. A MutationObserver on the page container re-checks when the app draws
+  its marks, since those appear after our pointerup. The bar is no longer auto-hidden while
+  those marks are on screen.
+- `word-pick.js` now refuses by blocking only the card save, and lets the app's picker run, so
+  «تحديد جملة» and «نسخ» keep working on pages whose text order cannot be trusted.
+
+### Verified (local test copy, 390x844, touch emulation, no console errors)
+- sample.pdf: tap «Physiology» → bar appears (`display: flex`), «تظليل» → one `.annMark`
+  rendered and one `ann:` entry with the word and its rect; after a reload and reopening the
+  file the mark is still drawn.
+- ar-text3.pdf (the file whose layer is in visual order): tap → bar appears; «تحديد جملة» →
+  41 marks; «تظليل» → one entry with 41 rects and 41 `.annMark` drawn; saving a word to the
+  review is still refused with the message.
+
 ## v147 — 2026-12-22 (نص الـPDF بقى يتنسخ منه تعريف كامل)
 
 ### What changed (for the user)
