@@ -314,23 +314,42 @@
         page.drawImage(img, { x: ix, y: iy, width: w, height: h });
         if (font && words.length) {
           const sx = w / canvas.width, sy = h / canvas.height;
-          /* الكلمات الإنجليزي بخط عادي، لأن خط العربي ممكن ميبقاش فيه حروفهم */
-          let helv = null;
-          try { helv = await doc.embedFont(StandardFonts.Helvetica); } catch (e) {}
-          /* كلمة كلمة: ده اللي بيخلّي البحث في القارئ يلاقي الكلمة العربي.
-             الترتيب جوّه الصفحة بيطلع مش زي السطر الأصلي، بس الكلمات نفسها
-             موجودة وبتبان في البحث — وده اللي كان ناقص خالص قبل كده. */
-          for (const wd of words) {
-            const size = Math.max(2, (wd.y1 - wd.y0) * sy * 0.92);
-            const latinOnly = !/[\u0600-\u06FF\uFB50-\uFEFF]/.test(wd.t);
-            try {
-              page.drawText(wd.t, {
-                font: latinOnly && helv ? helv : font,
-                x: ix + wd.x0 * sx,
-                y: iy + (canvas.height - wd.y1) * sy,
-                size, opacity: 0
-              });
-            } catch (e) {}
+          /* الكلمات في سطور. السطر العربي الخالص بنكتبه جملة واحدة بترتيب منطقي،
+             فتقدر تنسخ تعريف كامل منه. السطر اللي فيه إنجليزي أو أرقام بنكتبه
+             كلمة كلمة، لأن القارئ بيعكس ترتيب العربي فيه — والبحث بيلاقي الكلمات. */
+          const ARW = /[\u0600-\u06FF\uFB50-\uFEFF]/;
+          const lines = [];
+          words.forEach(wd => {
+            const cy = (wd.y0 + wd.y1) / 2, hh = Math.max(1, wd.y1 - wd.y0);
+            const L = lines.find(x => Math.abs(x.cy - cy) < Math.max(6, hh * 0.55));
+            if (L) { L.ws.push(wd); L.cy = (L.cy * (L.ws.length - 1) + cy) / L.ws.length; }
+            else lines.push({ cy, ws: [wd] });
+          });
+          for (const L of lines) {
+            const ws = L.ws.slice().sort((a, b) => b.x0 - a.x0);   // ترتيب منطقي (من اليمين)
+            const mixed = ws.some(x => /[A-Za-z0-9]/.test(x.t));
+            if (!mixed) {
+              const size = Math.max(2, (ws[0].y1 - ws[0].y0) * sy * 0.92);
+              try {
+                page.drawText(ws.map(x => x.t).join(' '), {
+                  x: ix + Math.min.apply(null, ws.map(x => x.x0)) * sx,
+                  y: iy + (canvas.height - Math.max.apply(null, ws.map(x => x.y1))) * sy,
+                  size, font, opacity: 0
+                });
+              } catch (e) {}
+              continue;
+            }
+            for (const wd of ws) {
+              const size = Math.max(2, (wd.y1 - wd.y0) * sy * 0.92);
+              const latinOnly = !ARW.test(wd.t);
+              try {
+                page.drawText(wd.t, {
+                  x: ix + wd.x0 * sx,
+                  y: iy + (canvas.height - wd.y1) * sy,
+                  size, font: latinOnly && helv ? helv : font, opacity: 0
+                });
+              } catch (e) {}
+            }
           }
         }
       }
