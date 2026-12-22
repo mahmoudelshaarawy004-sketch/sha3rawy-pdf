@@ -220,8 +220,34 @@
     return { page, rects, text, box: range.getBoundingClientRect(), slot: slotEl };
   }
 
+  /* التطبيق بيمسح التحديد الأصلي (removeAllRanges) وبيحدد هو بنفسه بكلمة أو
+     جملة، وبيرسمهم كـ.study-selection. من غير ده شريط التظليل كان مايظهرش
+     أبدًا على التليفون، فمفيش طريقة تظلّل نص غير القلم. */
+  function appSelectionRects() {
+    const els = [...document.querySelectorAll('.study-selection')];
+    if (!els.length) return null;
+    const layer = els[0].closest('.textLayer');
+    if (!layer) return null;
+    const slotEl = layer.closest('.cp') || layer.closest('#sheet');
+    if (!slotEl) return null;
+    const box = slotEl.getBoundingClientRect();
+    if (!box.width || !box.height) return null;
+    const rects = [];
+    let l = Infinity, t = Infinity, r2 = -Infinity, b = -Infinity;
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      rects.push([(r.left - box.left) / box.width, (r.top - box.top) / box.height, r.width / box.width, r.height / box.height]);
+      l = Math.min(l, r.left); t = Math.min(t, r.top); r2 = Math.max(r2, r.right); b = Math.max(b, r.bottom);
+    }
+    if (!rects.length) return null;
+    const page = slotEl.dataset && slotEl.dataset.page ? +slotEl.dataset.page : pageNo();
+    const text = String((($('term') && $('term').value) || '')).replace(/\s+/g, ' ').trim().slice(0, 240);
+    return { page, rects, text, box: { left: l, top: t, bottom: b, right: r2, width: r2 - l, height: b - t }, slot: slotEl };
+  }
+
   async function maybeShowBar() {
-    const info = collectRects();
+    const info = collectRects() || appSelectionRects();
     if (!info) { hideBar(); selection = null; return; }
     selection = info;
     if (!(await resolveId())) { hideBar(); return; }
@@ -254,8 +280,24 @@
   document.addEventListener('pointerup', () => setTimeout(maybeShowBar, 30), true);
   document.addEventListener('selectionchange', () => {
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed) setTimeout(() => { if (!bar.matches(':hover')) hideBar(); }, 400);
+    if (!sel || sel.isCollapsed) setTimeout(() => {
+      if (!bar.matches(':hover') && !document.querySelector('.study-selection')) hideBar();
+    }, 400);
   });
+
+  /* التطبيق بيرسم تحديده بعد ما إحنا بنشوف pointerup، فبنستنى ظهور العلامات */
+  let annT = 0;
+  function watchSelection() {
+    const host = document.getElementById('continuousPages') || document.getElementById('sheet');
+    if (!host || host.dataset.annWatch === '1') return;
+    host.dataset.annWatch = '1';
+    new MutationObserver(() => {
+      clearTimeout(annT);
+      annT = setTimeout(() => { maybeShowBar(); }, 120);
+    }).observe(host, { childList: true, subtree: true });
+  }
+  watchSelection();
+  setTimeout(watchSelection, 1500);
 
   /* الملف اتغير: نقرا الـ id من جديد ونرسم */
   let lastTitle = '';
