@@ -1,5 +1,39 @@
 # sha3rawy PDF — release notes
 
+## v147 — 2026-12-22 (نص الـPDF بقى يتنسخ منه تعريف كامل)
+
+### What changed (for the user)
+- الـPDF اللي بيطلع من الصور بقى النص العربي فيه مقروء بترتيب صح في السطور العربي
+  الخالصة: تقدر تنسخ تعريف كامل من المحاضرة وتلزقه زي ما هو، مش كلمات مبعترة.
+- البحث زي ما هو شغال، وبقى بيلاقي كلمات أكتر شوية.
+
+### What was wrong (technical)
+- v146 drew every OCR word as its own text object, so extractors sorted the objects by
+  position and the line order came out scrambled: measured 61% of the source words findable
+  and only 30% of adjacent word pairs preserved (poppler).
+- Two obvious alternatives were measured and rejected: drawing the whole line in logical
+  order (35% words / 17% pairs — extractors reverse Arabic in lines that contain Latin), and
+  drawing the whole line in visual order (18% / 12%). An RLM mark at both ends changed nothing.
+
+### Fix
+- Lines are grouped from the OCR word boxes. A line with no Latin letters or digits is drawn
+  as one string in logical order, right-to-left, so the extractor keeps it as one readable
+  run. A line that mixes Arabic with English terms or numbers is still drawn word by word
+  (Arabic in the Noto Naskh subset, Latin in Helvetica), which is the shape that keeps those
+  words findable.
+
+### Verified (local test copy, 390x844, the same four photos)
+| | v146 | v147 |
+|---|---|---|
+| source words findable (poppler) | 61% | 62% |
+| adjacent word pairs preserved (poppler) | 30% | **40%** |
+| same, pymupdf | 37% | **44%** |
+- On the cleanest photo (page 4) the title and a full definition line now extract as whole
+  sentences: «السابعة : وظائف الكلى» and «الجسم من الفضلات عن طريق الفلترة . وبتنظّم كمية الماء
+  والأملاح في الدم.»
+- Lines carrying English terms (GFR, CKD, Creatinine, numbers) still come out word by word.
+- Export time unchanged (~4.5 s for four pages), file 253,136 B.
+
 ## v146 — 2026-12-21 (صور → PDF بقى فيه نص يتقرا ويتدوّر عليه)
 
 ### What changed (for the user)
