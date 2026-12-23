@@ -1,5 +1,64 @@
 # sha3rawy PDF — release notes
 
+## v151 — 2026-12-23 (لما مساحة التخزين تخلص: رسالة واضحة بدل ما يقف ساكت)
+
+### What changed (for the user)
+- لو مساحة التخزين على الجهاز خلصت وانت بتضيف محاضرة، التطبيق بقى يقولك بالعربي إن
+  المساحة خلصت، ويقولك حجم الملف، ولو المساحة الفاضلة أقل من الملف بيقولك فاضل قد إيه.
+  الأول كان بيحاول يحفظ وبعدين يقف ساكت من غير أي رسالة — تحس إن زرار «+ PDF» مش شغال.
+- بعد ما تمسح محاضرة قديمة، اختيار نفس الملف تاني بقى شغال (قبل كده اختيار نفس الملف
+  تاني مكانش بيعمل حاجة أصلًا).
+- نفس الرسالة بقت بتظهر في إضافة الملفات المساعدة، وملف أكبر من ١٠٠ ميجا بقى يقولك
+  السبب بالعربي بدل رسالة مش بتظهر في وضع التطبيق المثبّت.
+
+### What was wrong (technical, measured on the live v150 build)
+- `store()` settled only on `tx.oncomplete` / `tx.onerror`. A quota failure aborts the
+  transaction and no transaction-level `onerror` fired (measured), so the promise never
+  settled: `await store(...)` inside `$('file').onchange` hung forever, the `catch` never
+  ran, and the screen showed nothing. Import into a 900 KB quota: no card, no status, no
+  console error, promise pending.
+- Even when it did reject, `catch(e){status(e.message)}` wrote into `#status`, which only
+  exists on the reader screen, and `QuotaExceededError.message` is the empty string.
+- The multi-file import used `alert(f.name+': '+err.message)`; `alert()` is invisible in an
+  installed PWA.
+
+### Fix (5 edits, all inside `sha3rawy-4.0.html`)
+1. `store()`: `tx.onabort=()=>rej(tx.error||new Error('توقف الحفظ'))` added next to `tx.onerror`.
+2. New `imErr(name,err,size)` (inserted just before `$('file').onchange`): builds an Arabic
+   message, shows it with `dToast(msg,9000)` (the existing bottom toast, visible on every
+   screen and in standalone) plus `status()`; quota detected by `name==='QuotaExceededError'`
+   or `code===22`. Prints the file size always, and the remaining app space only when the
+   `storage.estimate()` figure is smaller than the file, so it never prints a reassuring
+   number while a save just failed.
+3. `$('file').onchange`: `catch(e){status(e.message)}` -> `catch(e){imErr(f.name,e,f.size)}`
+   and `finally{e.target.value=''}` so re-picking the same file fires `change` again.
+4. Multi-file import: `catch(err){alert(...)}` -> `catch(err){imErr(f.name,err,f.size)}`.
+5. `dToast(msg)` -> `dToast(msg,ms)`, default duration unchanged at 2300 ms.
+
+### Verified (local test copy = the shipped bytes, disposable profiles, 390x844 dpr2)
+- 900 KB quota + `lecture300.pdf` (303,432 B): toast and status
+  «مساحة التخزين خلصت، فمقدرتش أحفظ «lecture300.pdf» — حجمه 0.3 ميجا. امسح محاضرة مش محتاجها وجرب تاني.»
+  library unchanged (0 cards), IndexedDB `pdf` store empty, no console errors, toast fades at 9 s.
+- Same file picked again while still full -> same message (the input resets).
+- Quota raised to 60 MB, same file picked again -> reader opens on page 1/300, 1 card,
+  record 303,432 B.
+- Low free space (estimate stubbed to 2 MB) + `scan40.pdf` (4.1 MB):
+  «… — حجمه 4.1 ميجا وفاضل للتطبيق حوالي 2 ميجا. امسح محاضرة مش محتاجها وجرب تاني.»
+- Multi-file import of a 101 MB file: «تعذر إضافة «big101.pdf»: الحد الحالي 100 MB لكل ملف» (visible).
+- Normal profile, normal import: unchanged («قراءة متصلة», 1 card).
+
+### Caveats
+- "Storage full" was produced with Chrome's own quota override
+  (`Storage.overrideQuotaForOrigin`), which enforces the real IndexedDB quota and throws the
+  real `QuotaExceededError`; it is not a physically full phone disk.
+- `navigator.storage.estimate()` is wrapped in try/catch: where it is unavailable the message
+  still appears, just without the free-space figure.
+- No layout or design change. The only new visible element is an error toast, and it appears
+  only when a save actually fails.
+- `store()` is shared, so favourites/folder/delete writes now settle instead of hanging when
+  the disk is full, but those paths still show no message of their own (they are a few KB and
+  only fail when the device is completely full). Left for a later round.
+
 ## v150 — 2026-12-23 (جدول المراجعة بقى جوّه النسخة الاحتياطية)
 
 ### What changed (for the user)
