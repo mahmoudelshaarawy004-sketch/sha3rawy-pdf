@@ -1,5 +1,36 @@
 # sha3rawy PDF — release notes
 
+## v149 — 2026-12-23 (المراجعة بقت بتفتكر: مستحق اليوم بقى رقم حقيقي)
+
+### What changed (for the user)
+- لما تراجع مصطلح وتقول «عرفتها»، التطبيق بقى يفتكر كده: المصطلح مابيرجعش بكرة،
+  بيرجع بعد يومين، وبعدها ٤، وبعدها ٧… ولو قلت «مش متأكد» بيرجع بكرة.
+- «مستحق اليوم: ٣ من ٣» بقى بيتغيّر فعلاً بعد المراجعة («٠ من ٣»)، وبيفضل صح بعد
+  ما تقفل التطبيق وتفتحه.
+- لو مفيش حاجة مستحقة وضغطت «مراجعة» برضه، بيمشي معاك في كل المصطلحات ويقول لك
+  في الآخر «مراجعة زيادة (مفيش حاجة مستحقة النهاردة)».
+
+### What was wrong (technical)
+- The app has a real spaced-repetition store (`srs` in localStorage, intervals ×1.8 / ×2.6,
+  capped at 60 days) and the study panel's «مستحق اليوم» counter reads it — but the review
+  panel that actually runs (`review-plus.js`, which takes over `#reviewStart`) never wrote to
+  it. Measured on the live v148 build: three terms saved → «مستحق اليوم: 3 من 3», `srs` null;
+  reviewed all three as «عرفتها» → summary «عرفت 3 من 3 · كلهم تمام», `srs` still null, counter
+  still «3 من 3», and still «3 من 3» after a reload. Every term was due again, every day.
+
+### Fix
+- `review-plus.js` grades into the same `srs` shape the app already uses (n, iv, due, last;
+  same interval maths), refreshes the «مستحق اليوم» line after every grade, and builds its
+  queue as: terms that are due first, then the ones he flagged «مش متأكد», then the rest.
+  When nothing is due and he starts a review anyway, the summary says it is an extra review.
+
+### Verified (local test copy, 390x844, no console errors)
+- Three terms → review all «عرفتها» → `srs` written with `iv: 2`, counter «0 من 3», unchanged
+  after a reload.
+- Second review with nothing due → queue still runs, summary «مراجعة زيادة (مفيش حاجة مستحقة
+  النهاردة) · عرفت 0 من 2 · 2 محتاجين مراجعة», and grading «مش متأكد» set `iv: 1` with
+  `due` tomorrow and flagged both terms.
+
 ## v148 — 2026-12-22 (التظليل بقى شغال على التليفون)
 
 ### What changed (for the user)
