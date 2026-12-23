@@ -5,6 +5,28 @@
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const flagged = () => { const f = read('revNeed', []); return Array.isArray(f) ? f : []; };
+  /* نفس جدول المراجعة المتباعدة اللي في التطبيق (srs): كل مصطلح له فاصل
+     بالأيام وتاريخ استحقاق. قبل كده البانل ده ماكانش بيسجّل أي تقييم، فكان
+     بيقول «مستحق اليوم: ٣ من ٣» كل يوم للأبد. */
+  const srsAll = () => { const s = read('srs', {}); return s && typeof s === 'object' ? s : {}; };
+  const isDue = t => { const e = srsAll()[t]; return !e || !(e.due > Date.now()); };
+  function gradeSrs(term, ok) {
+    const s = srsAll();
+    const cur = s[term] || { n: 0, iv: 0 };
+    let iv = ok ? Math.max(2, Math.round((cur.iv || 0) * 1.8)) : 1;
+    iv = Math.min(iv, 60);
+    s[term] = { n: (cur.n || 0) + 1, iv, due: Date.now() + iv * 864e5, last: Date.now() };
+    write('srs', s);
+  }
+  function refreshDue() {
+    const el = $('dueInfo');
+    if (!el) return;
+    const all = terms();
+    const due = all.filter(isDue).length;
+    el.textContent = !all.length
+      ? 'لا مصطلحات محفوظة بعد — احفظ من القاموس بعلامة ☆'
+      : 'مستحق اليوم: ' + due + ' من ' + all.length;
+  }
   function setFlag(term, on) {
     const f = new Set(flagged());
     if (on) f.add(term); else f.delete(term);
@@ -125,7 +147,8 @@
     $('rvBar').firstElementChild.style.width = (queue.length ? Math.round(100 * pos / queue.length) : 0) + '%';
     $('rvPos').textContent = done ? '' : 'كلمة ' + (pos + 1) + ' من ' + queue.length;
     if (done) {
-      $('rvSummary').textContent = 'عرفت ' + knew + ' من ' + seen + (again.length ? ' · ' + again.length + ' محتاجين مراجعة' : ' · كلهم تمام');
+      $('rvSummary').textContent = (extraOnly ? 'مراجعة زيادة (مفيش حاجة مستحقة النهاردة) · ' : '')
+        + 'عرفت ' + knew + ' من ' + seen + (again.length ? ' · ' + again.length + ' محتاجين مراجعة' : ' · كلهم تمام');
       $('rvRedo').style.display = again.length ? 'inline-block' : 'none';
       return;
     }
@@ -218,15 +241,23 @@
   function grade(ok) {
     if (pos >= queue.length) return;
     seen++;
+    gradeSrs(queue[pos], ok);
     if (ok) { knew++; setFlag(queue[pos], false); }
     else { again.push(queue[pos]); setFlag(queue[pos], true); }
     pos++;
+    refreshDue();
     paint();
   }
+  let extraOnly = false;
   function open() {
     const all = terms();
     const fl = new Set(flagged());
-    queue = all.filter(x => fl.has(x)).concat(all.filter(x => !fl.has(x)));
+    const due = all.filter(isDue);
+    extraOnly = all.length > 0 && due.length === 0;
+    /* المستحق الأول، بعده اللي علّمه هو كمحتاج مراجعة، وبعده الباقي */
+    const rest = all.filter(x => !due.includes(x));
+    queue = due.concat(rest.filter(x => fl.has(x))).concat(rest.filter(x => !fl.has(x)));
+    refreshDue();
     pos = 0; knew = 0; again = []; seen = 0;
     if (shuffled) shuffle(queue);
     panel.classList.add('on');
