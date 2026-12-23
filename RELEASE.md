@@ -1,5 +1,36 @@
 # sha3rawy PDF — release notes
 
+## v150 — 2026-12-23 (جدول المراجعة بقى جوّه النسخة الاحتياطية)
+
+### What changed (for the user)
+- لما تعمل نسخة احتياطية (الملاحظات أو الملف الكامل) وتستعيدها على تليفون تاني،
+  جدول المراجعة بتاع المصطلحات بيمشي معاها: التواريخ اللي كل كلمة مستحقة فيها
+  بتفضل زي ما هي، مش كلهم يرجعوا مستحقين من أول يوم.
+- النسخ القديمة اللي معمولة قبل التحديث ده بتستعيد عادي، ومابتلمسش الجدول اللي
+  على الجهاز.
+
+### What was wrong (technical)
+- v149 made `review-plus.js` write grades to the `srs` key, but neither backup allowlist
+  covered it: the JSON export/restore regex was `^(ink:|note:|marks:|page:|cards$|sr4$)`
+  and the ZIP export key was `^(ink:|note:|marks:|page:|pref:|cards$|sr4$)`. So a backup
+  carried the cards and lost every due date; restoring on another phone brought the terms
+  back as if they had never been reviewed.
+
+### Fix
+- `srs$` added to the JSON export filter, to the JSON restore validation and to `studyKey4`
+  (the ZIP manifest's notes key). No format change: the key travels as an ordinary entry,
+  so old backups stay valid and the ZIP manifest version stays 2.
+
+### Verified (disposable profiles, local test copy, no console errors)
+- Profile A: three terms saved, all reviewed «عرفتها» → `srs` with `iv: 2` and due dates.
+  Exported the notes JSON (305 B) and the full ZIP (447 B); both contain the `srs` entry.
+- Fresh profile B: restored the JSON → cards `kidney, liver, heart` and the **same due
+  timestamps** (`1798207141854`, `1798207142508`, `1798207143163`), counter «مستحق اليوم: 0 من 3».
+- Fresh profile C: restored the ZIP → identical cards, due timestamps and counter.
+- Old-backup case: a JSON with only `cards` restored into a profile that already had its own
+  `srs` → cards replaced, the existing schedule left untouched, no error. On a fresh phone
+  the same old backup brings the terms back with no schedule, so they all count as due once.
+
 ## v149 — 2026-12-23 (المراجعة بقت بتفتكر: مستحق اليوم بقى رقم حقيقي)
 
 ### What changed (for the user)
