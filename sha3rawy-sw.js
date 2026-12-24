@@ -1,4 +1,4 @@
-const CACHE = 'sha3rawy-study-v152';
+const CACHE = 'sha3rawy-study-v153';
 const SHELL = './sha3rawy-4.0.html';
 const PRECACHE = [
   './',
@@ -77,19 +77,26 @@ self.addEventListener('fetch', event => {
   const sameOrigin = url.origin === self.location.origin;
   if (!sameOrigin && !['cdn.jsdelivr.net', 'unpkg.com'].includes(url.hostname)) return;
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE);
+    let cache = null;
+    try { cache = await caches.open(CACHE); } catch (e) {}
+    let response;
     try {
-      const response = await fetch(event.request);
-      if (response.ok || response.type === 'opaque') await cache.put(event.request, response.clone());
-      return response;
+      response = await fetch(event.request);
     } catch (err) {
-      const hit = await cache.match(event.request, {ignoreSearch: sameOrigin});
-      if (hit) return hit;
-      if (event.request.mode === 'navigate') {
-        const shell = await cache.match(SHELL);
-        if (shell) return shell;
+      if (cache) {
+        const hit = await cache.match(event.request, {ignoreSearch: sameOrigin});
+        if (hit) return hit;
+        if (event.request.mode === 'navigate') {
+          const shell = await cache.match(SHELL);
+          if (shell) return shell;
+        }
       }
       throw err;
     }
+    // تخزين النسخة best-effort: لو الذاكرة مليانة، الفشل هنا مايكسرش الرد نفسه.
+    if (cache && (response.ok || response.type === 'opaque')) {
+      try { await cache.put(event.request, response.clone()); } catch (e) {}
+    }
+    return response;
   })());
 });
