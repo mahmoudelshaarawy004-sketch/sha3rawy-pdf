@@ -2,7 +2,7 @@
    بيقارن نسخة الصفحة اللي شغالة دلوقتي بنسخة عامل الخدمة المنشورة، ولو الجديدة
    أحدث بيطلع شريط «تحديث» بضغطة واحدة. */
 (() => {
-  const PAGE_VERSION = 152;
+  const PAGE_VERSION = 153;
   const $ = id => document.getElementById(id);
   let reg = null, bar = null, chip = null, offered = false;
 
