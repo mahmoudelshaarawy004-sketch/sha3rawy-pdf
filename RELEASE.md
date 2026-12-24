@@ -1,5 +1,57 @@
 # sha3rawy PDF — release notes
 
+## v152 — 2026-12-24 (المكتبة بتفضل شغالة والذاكرة مليانة)
+
+### What changed (for the user)
+- لو مساحة التخزين على الجهاز خلصت، المحاضرات اللي عندك بقت تفتح عادي زي أي وقت. قبل كده
+  كانت بتضغط على المحاضرة ومفيش حاجة بتحصل، وانت مش عارف ليه.
+- أول مرة تفتح محاضرة والمساحة مليانة، بيطلع تنبيه صغير مرة واحدة إن التطبيق مش قادر يحفظ
+  آخر صفحة كنت فيها — والمحاضرة نفسها شغالة عادي.
+- لو نجمة المفضلة أو اسم المادة أو الحذف فشل، بقى يقولك بالعربي إن المساحة خلصت، والنجمة
+  بترجع زي ما كانت بدل ما تفضل مبينة إنها اتحفظت وهي مش متحفظة.
+
+### What was wrong (technical, measured on the live v151 build)
+- `open()` awaited `store('readwrite',s=>s.put(f))` (last-page + thumbnail) BEFORE adding
+  `body.reading`, so a quota failure threw before the reader appeared. Measured with 900 KB of
+  quota headroom: the file was stored (1 card) but the reader never opened (`reading:false`),
+  and the only trace was `alert('تعذر فتح الملف: '+e.message)` with an EMPTY message
+  (`QuotaExceededError.message` is `''`); `alert()` is invisible in the installed PWA.
+- The library action sheet (favourite, subject, delete) awaited `store(...)` with no catch:
+  a failed write was an unhandled rejection with no message, and the star showed the new value
+  in memory while the database still had the old one.
+
+### Fix (8 edits, all inside sha3rawy-4.0.html)
+1. `imErr(name,err,size)` -> `imErr(name,err,size,verb)`; the non-quota text uses the verb
+   («تعذر فتح «x»», «تعذر حذف «x»») and the quota text says «فمقدرتش أمسح» for delete.
+2. `imErr`'s `navigator.storage.estimate()` is raced against a 1.2 s timer, so a slow estimate
+   can never delay or swallow the message.
+3. `let doc=null,...,lang='ar';` -> added `openFullWarned=false`.
+4. `open()`: the record write is wrapped in try/catch; a quota error is tolerated (the lecture
+   opens) with a one-time toast, any other error still throws as before.
+5. `open()` catch: `status(e.message);alert('تعذر فتح الملف: '+e.message)` -> `imErr(f.name,e,f.data.byteLength,'فتح')`.
+6. Favourite: try/catch, revert `f.fav`, re-render, `imErr(f.name,e,f.data.byteLength,'حفظ التغيير في')`.
+7. Subject: keep the old folder, revert on failure, `imErr(...,'حفظ المادة في')`.
+8. Delete: try/catch, `imErr(f.name,e,f.data.byteLength,'حذف')`.
+
+### Verified (local copy of the exact shipped bytes, disposable profile, 390x844 dpr2)
+- Normal profile: import -> reader opens at 1/300; favourite toggles and survives a reload;
+  delete removes the card; no toasts, no dialogs, no console errors.
+- A one-shot `QuotaExceededError` injected on the pdf store's `put`/`delete` (the same
+  API-level rejection a full disk produces):
+  - opening a stored lecture: the reader OPENS at 1/300 plus the one-time toast
+    «مساحة التخزين خلصت — المحاضرة بتفتح عادي، بس التطبيق مش قادر يحفظ آخر صفحة كنت فيها. امسح محاضرة مش محتاجها.»
+  - favourite: «مساحة التخزين خلصت، فمقدرتش أحفظ «lecture300.pdf» — حجمه 0.3 ميجا…», the star stays ☆
+  - delete: «مساحة التخزين خلصت، فمقدرتش أمسح «lecture300.pdf» …», the card stays
+  - delete without the injection: the card is removed normally.
+
+### Caveats
+- The failures were injected as `QuotaExceededError` on the pdf object store, the same rejection
+  a genuinely full disk produces; the real-quota path for imports was verified in v151. Not a
+  physically full phone.
+- No layout change. The new visible elements are two toasts that appear only when a save fails.
+- Left uncovered on purpose: localStorage writes (page position, notes, cards) when the disk is
+  full.
+
 ## v151 — 2026-12-23 (لما مساحة التخزين تخلص: رسالة واضحة بدل ما يقف ساكت)
 
 ### What changed (for the user)
