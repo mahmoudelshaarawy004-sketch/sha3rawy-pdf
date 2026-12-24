@@ -1,5 +1,53 @@
 # sha3rawy PDF — release notes
 
+## v153 — 2026-12-24 (المحاضرات بتفتح حتى لو الذاكرة مليانة — الإصلاح الحقيقي في الـ worker)
+
+### What changed (for the user)
+- لو مساحة التخزين على الجهاز مليانة خالص، المحاضرات المحفوظة بقت تفتح فعلاً. v152 حمى
+  حفظ التحديث، لكن محرك عرض الـ PDF نفسه كان بيفشل في التحميل، فالقراءة مكانتش بتفتح.
+- لو محرك الـ PDF مش متحمّل أصلًا (أول مرة بدون إنترنت)، بقى يقولك بالعربي بدل ما يسكت.
+
+### What was wrong (measured)
+- The service worker's fetch handler cached inside the same try as the fetch:
+  `const response = await fetch(...); if(response.ok) await cache.put(...); return response;`
+  inside `try{...}catch(err){... throw err}`. On a full disk `cache.put` throws
+  QuotaExceededError, control jumps to catch, `cache.match` misses, and the handler rethrows,
+  so a perfectly good network response is turned into a network failure. The dynamic import of
+  `pdf.worker.mjs` (1.4 MB, not in the precache list) is exactly such a request, so `open()`
+  failed with «Setting up fake worker failed: Failed to fetch dynamically imported module…»
+  and the reader never opened, however tolerant the IndexedDB write was.
+- Measured before/after on the same sequence (fresh profile, import `lecture300.pdf`, reload,
+  fill the origin until a real `abort: QuotaExceededError`, tap the lecture):
+  old worker -> `reading:false`, worker error in the toast, 0 pages rendered;
+  new worker -> `reading:true`, 300 pages, «1 / 300», one-time toast
+  «مساحة التخزين خلصت — المحاضرة بتفتح عادي، بس التطبيق مش قادر يحفظ آخر صفحة كنت فيها…».
+- The failure also hit with 1.2 MB of headroom, because caching the 1.4 MB worker exceeded it.
+
+### Fix (2 changes)
+1. `sha3rawy-sw.js`: `caches.open()` and `cache.put()` are now best-effort (`try/catch`), and
+   the network-error branch only falls back to the cache when a cache handle exists. Offline
+   behaviour is unchanged; a failed cache write can no longer fail the response.
+2. `sha3rawy-4.0.html`, one line in `open()`: `if(!pdfjs){alert('محرك عرض PDF لم يُحمَّل بعد…');return}`
+   -> `if(!pdfjs){const m='محرك عرض PDF مش متحمّل — التطبيق محتاج اتصال بالإنترنت مرة واحدة الأول، وبعدها بيشتغل من غيره.';status(m);dToast(m,8000);return}`
+   (alert() is invisible in the installed app).
+
+### Verified
+- Storage-full guards re-checked on the live v152 build with a real rejection (5th 200 KB write
+  aborted with QuotaExceededError): importing a new lecture showed
+  «مساحة التخزين خلصت، فمقدرتش أحفظ «scan40.pdf» — حجمه 4.1 ميجا…»; picking the same file again
+  showed it again; the favourite and the subject both showed the Arabic message and left the
+  card unchanged; delete went through and freed the space (correct).
+- The one failing check was opening a stored lecture while full, and that is what this version
+  fixes; re-verified with the shipped bytes (see the before/after above).
+- Normal profile: import -> reader opens at 1/300, no toast, no console errors, SW registered.
+- PDF engine unavailable (CDN blocked): visible Arabic toast instead of an invisible alert.
+
+### Caveats
+- The storage-full state is produced with Chrome's quota override plus real writes until the
+  quota rejects; not a physically full phone.
+- A new service worker only takes control after one reload of the app.
+- No layout change.
+
 ## v152 — 2026-12-24 (المكتبة بتفضل شغالة والذاكرة مليانة)
 
 ### What changed (for the user)
