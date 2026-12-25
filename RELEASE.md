@@ -1,5 +1,46 @@
 # sha3rawy PDF — release notes
 
+## v155 — 2026-12-25 (التابلت: مكان القراءة بيفضل زي ما هو لما تدوّر الجهاز)
+
+### What changed (for the user)
+- على التابلت (وعلى أي جهاز)، لو دوّرت الشاشة بالعرض أو بالطول وانت في نص صفحة،
+  بتفضل في نفس المكان جوّه الصفحة. قبل كده كانت بترجعك لأول الصفحة، فتخسر شاشة كاملة
+  من مكانك.
+
+### What was wrong
+- The app re-anchors to the page top on resize (measured: rotating 800x1280 -> 1280x800
+  moved the scroll from 44,763 to 70,734, i.e. the top of page 40; the in-page offset went
+  from 586 px to 66 px). Nothing kept the fractional position inside the page.
+
+### Fix (one addition in sha3rawy-4.0.html)
+- A resize handler that (a) only reacts when the viewport WIDTH changes by more than 80 px,
+  so a URL-bar height change never moves the page, and (b) keeps a running anchor
+  (page number + fraction inside that page) from scroll events, then re-applies it after the
+  app rebuilds the layout (retrying while the page list is being rebuilt).
+
+### Measured (before -> after, same script, same lecture)
+- Tablet 800x1280 -> 1280x800, mid page 40: in-page offset 66 px (page top) -> 931 px
+  (= 52% into the page, the same 52% it was before rotating).
+- Rotating back: 618 px vs 586 px originally (32 px drift on a 1,126 px page, ~3%).
+- Phone 390x844 -> 844x390: fraction 0.769 -> 0.785, and back to 0.822 (~5% drift).
+- Height-only change (390x844 -> 390x800, like a URL bar): scroll unchanged (22,015 -> 22,015).
+- Plain open with no rotation: unchanged (page top, as before).
+
+### Also verified this round (no change needed)
+- Tablet layout: no horizontal overflow (scrollWidth == clientWidth at 800 and 1,280 px), the
+  page fills 99.5% / 99.7% of the width, header 54 px at the top with the viewport under it,
+  search bar full width (1,280x47) with counts, jump to page 300 renders, notes save.
+- Pinch zoom on the tablet: page width 1,276 px -> 3,190 px.
+- Background: freeze/thaw keeps the page, the scroll position and the note.
+- Tab discarded (full reload): the library shows «وقفت عند صفحة 40» and both the lecture card
+  and «كمّل» resume on page 40; the per-page note is restored and swaps correctly between pages.
+- Scrolling updates the saved position (scrolled to page 40 -> stored key 40 -> resumed on 40).
+- Typing a note and rotating the tablet does not lose the text.
+
+### Not changed (needs your OK first, both are visual)
+- The «المزيد» sheet on a tablet stretches its buttons across the full 1,280 px width.
+- The version chip sits over the bottom-right of the pager row on a tablet.
+
 ## v154 — 2026-12-25 (الحفظ في الذاكرة المحلية لما المساحة تخلص + أرقام الأداء)
 
 ### What changed (for the user)
