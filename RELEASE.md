@@ -1,5 +1,42 @@
 # sha3rawy PDF — release notes
 
+## v154 — 2026-12-25 (الحفظ في الذاكرة المحلية لما المساحة تخلص + أرقام الأداء)
+
+### What changed (for the user)
+- لو مساحة التخزين خلصت، أي محاولة حفظ (مكان الصفحة، ملاحظة، كارت) بقت تفشل بهدوء:
+  القراءة تفضل شغالة والصفحات تتنقل عادي، ويطلع تنبيه واحد بالعربي إن التطبيق مش قادر يحفظ.
+
+### What was wrong
+- `write=(k,v)=>localStorage.setItem(k,JSON.stringify(v))` threw synchronously. Callers either
+  swallowed it (only the notes strip said «تعذر الحفظ: مساحة التخزين ممتلئة») or dropped it
+  into `status(e.message)`, which the continuous-mode status immediately overwrites, so the
+  reader was never told and a failing write could break the render path that called it.
+
+### Fix (1 change in sha3rawy-4.0.html + the cache bump in the worker)
+- `write` is now try/catch: on a quota error it shows one toast per session
+  («مساحة التخزين خلصت — التطبيق مش قادر يحفظ مكان الصفحة والملاحظات. امسح محاضرة مش محتاجها.»)
+  and returns instead of throwing.
+- `sha3rawy-sw.js`: CACHE -> sha3rawy-study-v154, no logic change.
+
+### Measured (400-page 43.6 MB scanned lecture with an OCR text layer, phone 390x844 dpr2)
+- import: 1,351 ms (file read + IndexedDB write + first page)
+- open a saved lecture: 698 ms to the first page visible
+- scroll 50 pages: 89 frames, avg 17 ms, p50 17 ms, p95 17 ms, max 99 ms
+- search: hit 183 ms («1 نتيجة في الصفحة 397 · 1/1»), miss 642 ms («مفيش نتائج…»)
+- memory after open: 28 MB JS heap; pdf.js alone: parse 168 ms, text scan of 400 pages 205 ms
+- No measurable slowness at this size, so nothing was optimised there. An earlier suspicion
+  that search hung was my own measurement error (I was watching #status while find-all.js
+  reports in its own #faBar); the numbers above are the corrected measurement.
+
+### Verified
+- localStorage filled to a real QuotaExceededError: saving a note shows the toast once, pages
+  keep advancing 1→2→3, reading stays alive, no console errors, the note is not half-saved.
+- Page-position writes that do not grow storage still succeed silently (no false alarms).
+- Normal profile: import and open unchanged.
+
+### Not done this round
+- Tablet 800x1280 numbers and the background / incoming-call / screen-off resume test.
+
 ## v153 — 2026-12-24 (المحاضرات بتفتح حتى لو الذاكرة مليانة — الإصلاح الحقيقي في الـ worker)
 
 ### What changed (for the user)
