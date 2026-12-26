@@ -1,5 +1,48 @@
 # sha3rawy PDF — release notes
 
+## v157 — 2026-12-26 (النسخة الاحتياطية بقت تحفظ النجمة والمادة)
+
+### What changed (for the user)
+- لما تعمل نسخة احتياطية كاملة وتستعيدها على جهاز تاني، نجمة «المفضلة» وتصنيف المادة
+  بيمشوا مع الملف. قبل كده الملف كان بيرجع بس، والنجمة والمادة بيضيعوا.
+
+### What was wrong (measured, full round trip)
+- Export wrote `manifest.pdf.push({id,name,path,type})` and restore wrote
+  `store(...put({id:f.id,name:f.name,data}))`, so the record's `fav` and `folder` fields were
+  dropped on both sides. Verified: profile A with a starred file exported a ZIP (304,467 B);
+  restoring it into a fresh profile brought the lecture, the note, the ink and page 40 back,
+  but the star came back as ☆ instead of ★.
+
+### Fix (2 lines in sha3rawy-4.0.html)
+1. Export: the manifest entry now also carries `fav` and `folder`.
+2. Restore: it reads the existing record first and writes `{...old, id, name, data, fav, folder}`,
+   so a restore onto a device that already has the file keeps its `pages`, `thumb` and `last`,
+   and the backup's `fav`/`folder` win. Old backups (no fav/folder in the manifest) still
+   restore; the existing record's values are kept.
+
+### Verified
+- Same round trip after the fix: profile A starred file -> ZIP (304,002 B) -> fresh profile B:
+  1 lecture, star ★ (was ☆), note key 1, ink key 1, page 40, meta «PDF · 0.3 ميجا · صفحة 40».
+
+### Also checked this round (chain steps 1 and 4)
+- Photos -> PDF -> OCR: one photo -> «صور-2026-12-26.pdf» in 3.5 s with a real Arabic text
+  layer (154 chars extracted: «السابعة: وظائف الكلى …»).
+- Arabic search on that OCR'd PDF: «الكلى» -> «لاقيته في صفحة 1» with a highlight;
+  «وظائف» -> found. On a per-glyph Arabic PDF (wkhtmltopdf) «الجهاز» is found (12 highlights);
+  words that are not in the document («الكبد», «الدم») correctly report «مفيش نتايج».
+- Note: my first Arabic-search run looked like a failure because Arabic search reports in the
+  status line (#status) while Latin search reports in the results bar (#faBar). Not a bug.
+
+### Found but NOT fixed (needs your OK — it is a UI addition)
+- The «مادة» (subject) action still calls the native `prompt()`, which does not appear in the
+  installed app at all (same problem `confirm()`/`alert()` had before they were replaced). So
+  on the installed app the subject cannot be set; in my browser test the prompt never returned
+  a value either. Fixing it means a small in-app input sheet, which is a visual change.
+
+### Not done this round
+- Chain steps 2 and 3 (highlight, review cards) were not exercised end to end; pen and notes
+  were verified in earlier rounds and again here (ink key and note key present in the backup).
+
 ## v156 — 2026-12-26 (شارة النسخة مابقتش تغطي شريط الصفحات + شريط «قراءة متصلة» بيختفي)
 
 ### What changed (for the user)
