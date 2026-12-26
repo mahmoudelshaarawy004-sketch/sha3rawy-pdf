@@ -1,5 +1,44 @@
 # sha3rawy PDF — release notes
 
+## v156 — 2026-12-26 (شارة النسخة مابقتش تغطي شريط الصفحات + شريط «قراءة متصلة» بيختفي)
+
+### What changed (for the user)
+- شارة النسخة (v156) وشريط «فيه تحديث جاهز» بقوا يقعدوا فوق أي شريط سفلي — مش فوق زرار
+  ولا رقم صفحة — على التليفون والتابلت، في المكتبة وفي القراءة.
+- شريط «قراءة متصلة» كان بيفضل فوق النص طول الجلسة؛ بقى يختفي لوحده بعد ٤ ثواني ويرجع مع أي
+  رسالة جديدة (حفظ، خطأ، بحث).
+
+### What was wrong (measured)
+- `#upChip` was `position:fixed; bottom:84px`. In the reader on a 844-tall phone the pager bar
+  occupies y 700-752, so the chip (y 730-760) sat inside it and covered its right end; same
+  overlap on the tablet. The chip never re-measured when the reader's bars appeared, and the
+  update bar (`#upBar`) had the same fixed 84px offset.
+- The status pill is a fixed overlay on the page and was never hidden, so «قراءة متصلة» stayed
+  on top of the text for the whole session.
+
+### Fix
+- `update-prompt.js`: a `lift()` that measures the top edge of any visible bottom bar
+  (`.bar` / `nav` / `#pager`, height under 260px, in the lower half of the screen) and puts the
+  chip and the update bar 6px above it (never below the old 84px). It re-runs on resize, on any
+  `body` class change (entering/leaving the reader) and once 600 ms after start.
+- `sha3rawy-4.0.html`: a MutationObserver on `#status` — any new message shows the pill, and
+  the idle «قراءة متصلة» message fades it out after 4 s (opacity only, no layout change).
+
+### Measured (before -> after, same script)
+- Phone 390x844, reader: chip y 730-760 inside the pager bar (y 700-752) -> chip bottom 150px,
+  0 intersections with any bar, 0 with any button.
+- Tablet 1280x800, reader: 84px (inside the pager) -> 150px, 0/0.
+- Tablet portrait 800x1280, reader: 84px -> 150px, 0/0.
+- Library (phone and tablet): unchanged at 84px, 0/0.
+- Update bar (forced with a fake v199 worker): lifted to 150px, 0 intersections with the app's
+  bars; the only thing it overlaps is its own «تحديث» button.
+- Status pill: opacity 1 at 1 s -> 0 at 5 s and 8 s; a new message brings it back to 1.
+
+### Caveats
+- The new offset is measured at runtime; if a future bar is taller than 260px the chip falls
+  back to the old 84px.
+- No control changed size or look: only the chip's and the update bar's vertical position.
+
 ## v155 — 2026-12-25 (التابلت: مكان القراءة بيفضل زي ما هو لما تدوّر الجهاز)
 
 ### What changed (for the user)
