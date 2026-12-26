@@ -2,7 +2,7 @@
    بيقارن نسخة الصفحة اللي شغالة دلوقتي بنسخة عامل الخدمة المنشورة، ولو الجديدة
    أحدث بيطلع شريط «تحديث» بضغطة واحدة. */
 (() => {
-  const PAGE_VERSION = 155;
+  const PAGE_VERSION = 156;
   const $ = id => document.getElementById(id);
   let reg = null, bar = null, chip = null, offered = false;
 
@@ -33,10 +33,29 @@
 
   /* تنبيه التحديث من غير رقم نسخة: الرقم مكانه الشارة، والشارة بتقول النسخة اللي شغالة فعلاً.
      قبل كده كان بيكتب PAGE_VERSION + 1، فالصفحة اللي شغالة v128 كانت بتوري v129 ما نزلتش. */
+  /* الشارة وشريط التحديث يقعدوا فوق أي شريط سفلي (شريط الصفحات، شريط الأدوات، شريط التنقل)
+     بدل ما يغطوا زراير أو رقم صفحة. */
+  function lift() {
+    let top = innerHeight;
+    document.querySelectorAll('.bar,nav,#pager').forEach(el => {
+      if (!el.offsetParent) return;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.height < 260 && r.width > 60 && r.top > innerHeight * 0.5) top = Math.min(top, r.top);
+    });
+    const b = Math.max(84, Math.round(innerHeight - top + 6));
+    if (chip) chip.style.bottom = b + 'px';
+    if (bar) bar.style.bottom = b + 'px';
+  }
+  addEventListener('resize', lift);
+  /* الدخول والخروج من القراءة بيغيّر شرايط الشاشة، فبنعيد الحساب مع كل تغيير في كلاس body. */
+  try { new MutationObserver(lift).observe(document.body, {attributes:true, attributeFilter:['class']}); } catch (e) {}
+  setTimeout(lift, 600);
+
   function showHint() {
     if (offered || !bar) return;
     offered = true;
     bar.querySelector('span').textContent = 'فيه تحديث جاهز — اضغط للتحديث';
+    lift();
     bar.classList.add('on');
   }
 
@@ -75,6 +94,7 @@
       try { if (reg) await reg.update(); } catch (e) {}
     };
     document.body.append(chip);
+    lift();
   }
 
   async function start() {
