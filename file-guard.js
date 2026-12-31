@@ -7,6 +7,39 @@
     link.dataset.theme = '1';
     (document.head || document.documentElement).append(link);
   }
+  /* قاعدة البيانات: لازم تتفتح من هنا قبل أي موديول، ولو لقيناها اتولدت فاضية (من غير
+     مخزن pdf) بنعيد بناءها — من غير كده كل إضافة محاضرة بتفشل للأبد على الجهاز ده. */
+  (() => {
+    const NAME = 'studypdf';
+    const open = () => new Promise((res, rej) => {
+      let r;
+      try { r = indexedDB.open(NAME, 1); } catch (e) { return rej(e); }
+      r.onupgradeneeded = () => { try { r.result.createObjectStore('pdf', { keyPath: 'id' }); } catch (e) {} };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.onblocked = () => {};
+    });
+    (async () => {
+      try {
+        let db = await open();
+        if (db.objectStoreNames.contains('pdf')) { db.close(); return; }
+        db.close();
+        await new Promise(res => {
+          const d = indexedDB.deleteDatabase(NAME);
+          d.onsuccess = res; d.onerror = res; d.onblocked = res;
+        });
+        db = await open();
+        const fixed = db.objectStoreNames.contains('pdf');
+        db.close();
+        /* القاعدة القديمة كانت مفتوحة في مكان تاني — نعيد التحميل مرة واحدة بس */
+        if (fixed && !sessionStorage.getItem('dbfix-reloaded')) {
+          sessionStorage.setItem('dbfix-reloaded', '1');
+          location.reload();
+        }
+      } catch (e) {}
+    })();
+  })();
+
   const unsupported = 'الصيغة دي مش مدعومة هنا. افتح PDF أو ملف PowerPoint (pptx) بس.';
 
   const isPdf = f => /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf';
