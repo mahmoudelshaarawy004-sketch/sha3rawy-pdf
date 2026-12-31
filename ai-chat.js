@@ -146,7 +146,26 @@
       if (!b) return;
       const k = b.dataset.ai;
       if (k === 'copy') { const t = b.closest('.aiMsg').querySelector('.txt').textContent; navigator.clipboard?.writeText(t).then(() => { b.textContent = 'تم النسخ'; }, () => {}); }
-      else if (k === 'note') { window.__sha3rawyAiSaveNote?.(b.closest('.aiMsg').querySelector('.txt').textContent); b.textContent = 'اتحفظ'; }
+      else if (k === 'note') {
+        const box = b.closest('.aiMsg');
+        const txt = box.querySelector('.txt').textContent;
+        const pg = parseInt(box.dataset.page || '', 10) || curPage();
+        b.disabled = true; b.textContent = 'بيحفظ…';
+        saveNote(txt, pg).then(key => {
+          if (key) {
+            b.textContent = 'اتحفظ في صفحة ' + pg;
+            /* نعرض الملاحظة في صندوق الملاحظات على طول، عشان الطالب يشوفها مش بس يتقاله اتحفظت */
+            try {
+              const nb = $('note');
+              if (nb) { let v = localStorage.getItem(key); try { v = JSON.parse(v) || ''; } catch (e) {} nb.value = v || nb.value; }
+            } catch (e) {}
+            try { dToast('اتحفظت في ملاحظات صفحة ' + pg); } catch (e) {}
+          } else {
+            b.textContent = 'مش قادر أحفظ'; b.disabled = false;
+            try { dToast('مش قادر أحفظ الملاحظة — جرّب تاني'); } catch (e) {}
+          }
+        });
+      }
       else if (k === 'suggest') { const q = b.textContent; $('aiInput').value = q; submit(); }
     });
   }
@@ -189,6 +208,7 @@
   function bubble(m) {
     const d = document.createElement('div');
     d.className = 'aiMsg ' + (m.role === 'u' ? 'u' : 'a');
+    if (m.page) d.dataset.page = String(m.page);
     d.innerHTML = `<span class="txt" dir="auto">${esc(m.text)}</span>` +
       (m.role === 'u' ? '' :
         `<span class="meta">${m.page ? 'من صفحة ' + m.page : (m.local ? 'من غير المحاضرة' : (m.unverified ? 'من المحاضرة (من غير تحقق حرفي)' : ''))}</span>` +
@@ -196,6 +216,51 @@
          <button type="button" data-ai="note">احفظ في ملاحظات المحاضرة</button></span>`));
     return d;
   }
+
+  /* ---------- حفظ رد المساعد في ملاحظات المحاضرة ---------- */
+  function openDB() {
+    return new Promise((res, rej) => {
+      let r;
+      try { r = indexedDB.open('studypdf', 1); } catch (e) { return rej(e); }
+      r.onupgradeneeded = () => { try { r.result.createObjectStore('pdf', { keyPath: 'id' }); } catch (e) {} };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  }
+  /* بنكتب في نفس مفتاح الملاحظات اللي التطبيق بيقرا منه: note:<fileId>:<page> */
+  async function saveNote(text, page) {
+    try {
+      const clean = (text || '').trim();
+      if (!clean) return '';
+      const name = (($('title') || {}).textContent || '').trim();
+      if (!name) return '';
+      const db = await openDB();
+      const all = await new Promise((res, rej) => {
+        const t = db.transaction('pdf', 'readonly');
+        const q = t.objectStore('pdf').getAll();
+        q.onsuccess = () => res(q.result || []);
+        q.onerror = () => rej(q.error);
+      });
+      db.close();
+      const rec = all.filter(x => x.name === name).sort((a, b) => (b.last || 0) - (a.last || 0))[0];
+      if (!rec) return '';
+      const key = 'note:' + rec.id + ':' + (page || 1);
+      /* التطبيق بيخزّن الملاحظة كـJSON وبقراها بـJSON.parse — لازم نكتب بنفس الشكل */
+      const raw = localStorage.getItem(key);
+      let old = '';
+      try { old = JSON.parse(raw) || ''; } catch (e) { old = raw || ''; }
+      if (typeof old !== 'string') old = String(old || '');
+      if (old.indexOf(clean) >= 0) return key;                /* متحفظ قبل كده */
+      const val = (old.trim() ? old.trimEnd() + '\n\n' : '') + '— من sha3rawy AI —\n' + clean;
+      localStorage.setItem(key, JSON.stringify(val));
+      let back = '';
+      try { back = JSON.parse(localStorage.getItem(key)) || ''; } catch (e) { back = ''; }
+      return back === val ? key : '';
+    } catch (e) {
+      return '';
+    }
+  }
+  window.__sha3rawyAiSaveNote = saveNote;
 
   /* ---------- الحارس الحتمي ---------- */
   async function guard(q, page) {
